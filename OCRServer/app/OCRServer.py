@@ -6,9 +6,10 @@ import traceback
 
 from app.ocr_engine import ocr_engine
 
+# Tạo API Server tên là Expense Tracker OCR Server
 app = FastAPI(
     title="Expense Tracker OCR Server",
-    version="1.0.0"
+    version="4.0.0"
 )
 
 
@@ -16,17 +17,13 @@ app = FastAPI(
 def health():
     return {
         "status": "ok",
-        "service": "ocr"
+        "service": "ocr",
+        "engine": ocr_engine.info()
     }
 
 
 @app.post("/ocr")
 def ocr(file: UploadFile = File(...)):
-    """
-    Không dùng async ở đây vì PaddleOCR là tác vụ CPU-bound.
-    Dùng def thường sẽ phù hợp hơn trong FastAPI.
-    """
-
     start_time = time.time()
 
     try:
@@ -44,7 +41,7 @@ def ocr(file: UploadFile = File(...)):
                 detail="Empty file"
             )
 
-        # Decode ảnh bằng OpenCV, nhanh hơn PIL trong trường hợp này
+        # Biến bytes ảnh thành mảng số kiểu uint8, sau đó giải mã thành ảnh OpenCV (BGR)
         np_arr = np.frombuffer(contents, np.uint8)
         image_np = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
 
@@ -60,7 +57,9 @@ def ocr(file: UploadFile = File(...)):
 
         return {
             "success": True,
-            "mode": result.get("mode", "unknown"),
+            "mode": result.get("mode", "unknown"), # Chất lượng ảnh: low, medium, high
+            "device": result.get("device", "unknown"), #Thiết bị: cpu, gpu
+            "vietocr": result.get("vietocr", False),
             "raw_text": result["raw_text"],
             "lines": result["lines"],
             "avg_confidence": result["avg_confidence"],
