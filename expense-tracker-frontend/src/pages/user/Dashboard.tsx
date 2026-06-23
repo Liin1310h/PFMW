@@ -38,7 +38,10 @@ import { useTranslation } from "../../hook/useTranslation";
 import LayoutSkeleton from "../LayoutSkeleton";
 import { formatMoney } from "../../utils/formatMoney";
 import { DynamicIcon } from "../../components/Base/DynamicIcon";
-
+import {
+  TransactionType,
+  type TransactionType as TransactionTypeValue,
+} from "../../types/enum";
 ChartJS.register(
   CategoryScale,
   LinearScale,
@@ -55,7 +58,7 @@ type RecentTransaction = {
   id: number;
   amount: number;
   currency?: string;
-  type: string;
+  type: TransactionTypeValue;
   note?: string | null;
   categoryName?: string | null;
   categoryIcon?: string | null;
@@ -72,7 +75,7 @@ export default function Dashboard() {
   const { currency } = useSettings();
 
   const [timeLineRange, setTimeLineRange] = useState<"week" | "month">("week");
-  const [categoryRange, setCategoryRange] = useState<"week" | "month">("month");
+  const [categoryRange, setCategoryRange] = useState<"week" | "month">("week");
 
   const [chartData, setChartData] = useState<any>(null);
   const [categoryChart, setCategoryChart] = useState<any>(null);
@@ -252,37 +255,39 @@ export default function Dashboard() {
       .slice(0, 5);
   }, [categoryChart]);
 
-  const getAmountPrefix = (type: string) => {
-    if (type === "income" || type === "borrow") return "+";
-    if (type === "transfer") return "";
+  const getAmountPrefix = (type: TransactionTypeValue) => {
+    if (type === TransactionType.Income || type === TransactionType.Borrow)
+      return "+";
+    if (type === TransactionType.Transfer) return "";
     return "-";
   };
 
-  const getAmountColor = (type: string) => {
-    if (type === "income" || type === "borrow") return "text-[#6F8F72]";
-    if (type === "transfer") return "text-[#5F8A8B]";
+  const getAmountColor = (type: TransactionTypeValue) => {
+    if (type === TransactionType.Income || type === TransactionType.Borrow)
+      return "text-[#6F8F72]";
+    if (type === TransactionType.Transfer) return "text-[#5F8A8B]";
     return "text-[#C86B3C]";
   };
 
   const getTransactionIcon = (item: RecentTransaction) => {
-    if (item.type === "transfer") return "ArrowLeftRight";
-    if (item.type === "borrow") return "HandCoins";
-    if (item.type === "lend") return "HandHeart";
-    if (item.type === "income") return "TrendingUp";
+    if (item.type === TransactionType.Transfer) return "ArrowLeftRight";
+    if (item.type === TransactionType.Borrow) return "HandCoins";
+    if (item.type === TransactionType.Lend) return "HandHeart";
+    if (item.type === TransactionType.Income) return "TrendingUp";
     return item.categoryIcon || "Tag";
   };
 
   const getTransactionIconBoxClass = (item: RecentTransaction) => {
     switch (item.type) {
-      case "income":
+      case TransactionType.Income:
         return "bg-[#6F8F72]/15 text-[#6F8F72] dark:bg-[#6F8F72]/25";
-      case "expense":
+      case TransactionType.Expense:
         return "bg-[#C86B3C]/14 text-[#C86B3C] dark:bg-[#C86B3C]/22";
-      case "transfer":
+      case TransactionType.Transfer:
         return "bg-[#5F8A8B]/14 text-[#5F8A8B] dark:bg-[#5F8A8B]/24";
-      case "borrow":
+      case TransactionType.Borrow:
         return "bg-[#D6B56D]/22 text-[#9F7A2F] dark:bg-[#D6B56D]/20 dark:text-[#D6B56D]";
-      case "lend":
+      case TransactionType.Lend:
         return "bg-[#C86B3C]/14 text-[#C86B3C] dark:bg-[#C86B3C]/22";
       default:
         return "bg-[#F4E7C5]/70 text-[#7A6F45] dark:bg-[#F4E7C5]/10";
@@ -297,6 +302,23 @@ export default function Dashboard() {
   const getRangeLabel = (range: "week" | "month") => {
     if (range === "week") return t.dashboard.week || "Week";
     return t.dashboard.month || "Month";
+  };
+
+  const getTypeLabel = (item: RecentTransaction) => {
+    switch (item.type) {
+      case TransactionType.Transfer:
+        return t.common.transfer;
+      case TransactionType.Borrow:
+        return t.common.borrow;
+      case TransactionType.Lend:
+        return t.common.lend;
+      case TransactionType.Income:
+        return t.common.income;
+      case TransactionType.Expense:
+        return t.common.expense;
+      default:
+        return item.categoryName || String(item.type);
+    }
   };
 
   if (pageLoading) return <LayoutSkeleton />;
@@ -483,7 +505,7 @@ export default function Dashboard() {
               bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
               p-5 rounded-[2rem]
               border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              shadow-[0_18px_45px_rgba(38,59,43,0.08)]"
+              shadow-[0_18px_45px_rgba(38,59,43,0.08)] h-full flex flex-col"
             >
               <div className="pointer-events-none absolute -top-20 -right-16 h-56 w-56 rounded-full bg-[#6F8F72]/12 blur-3xl" />
 
@@ -509,68 +531,70 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              <div className="relative z-10 h-[280px]">
+              <div className="relative z-10 flex-1 min-h-[280px]">
                 {cashflowLoading ? (
                   <div className="h-full flex items-center justify-center">
                     <div className="h-8 w-8 rounded-full border-4 border-[#D6B56D]/40 border-t-[#C86B3C] animate-spin" />
                   </div>
                 ) : (
-                  <Line
-                    key={timeLineRange}
-                    data={dynamicLineData}
-                    options={{
-                      responsive: true,
-                      maintainAspectRatio: false,
-                      plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                          enabled: true,
-                          backgroundColor: "#263B2B",
-                          titleColor: "#F4E7C5",
-                          bodyColor: "#FFF4D8",
-                          borderColor: "#D6B56D",
-                          borderWidth: 1,
-                          padding: 12,
-                          cornerRadius: 14,
-                          callbacks: {
-                            label: (context) =>
-                              `${context.dataset.label}: ${formatMoney(
-                                Number(context.parsed.y || 0),
-                                currency,
-                              )}`,
+                  <div className="h-full">
+                    <Line
+                      key={timeLineRange}
+                      data={dynamicLineData}
+                      options={{
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                          legend: { display: false },
+                          tooltip: {
+                            enabled: true,
+                            backgroundColor: "#263B2B",
+                            titleColor: "#F4E7C5",
+                            bodyColor: "#FFF4D8",
+                            borderColor: "#D6B56D",
+                            borderWidth: 1,
+                            padding: 12,
+                            cornerRadius: 14,
+                            callbacks: {
+                              label: (context) =>
+                                `${context.dataset.label}: ${formatMoney(
+                                  Number(context.parsed.y || 0),
+                                  currency,
+                                )}`,
+                            },
                           },
                         },
-                      },
-                      interaction: {
-                        mode: "index",
-                        intersect: false,
-                      },
-                      scales: {
-                        x: {
-                          grid: { display: false },
-                          border: { display: false },
-                          ticks: {
-                            color: "#7A6F45",
-                            font: { size: 10, weight: "bold" },
+                        interaction: {
+                          mode: "index",
+                          intersect: false,
+                        },
+                        scales: {
+                          x: {
+                            grid: { display: false },
+                            border: { display: false },
+                            ticks: {
+                              color: "#7A6F45",
+                              font: { size: 10, weight: "bold" },
+                            },
+                          },
+                          y: {
+                            grid: { color: "rgba(111,143,114,0.12)" },
+                            border: { display: false },
+                            ticks: {
+                              color: "#7A6F45",
+                              font: { size: 10, weight: "bold" },
+                              callback: (value) =>
+                                Number(value) >= 1000000
+                                  ? `${Number(value) / 1000000}M`
+                                  : Number(value) >= 1000
+                                    ? `${Number(value) / 1000}K`
+                                    : value,
+                            },
                           },
                         },
-                        y: {
-                          grid: { color: "rgba(111,143,114,0.12)" },
-                          border: { display: false },
-                          ticks: {
-                            color: "#7A6F45",
-                            font: { size: 10, weight: "bold" },
-                            callback: (value) =>
-                              Number(value) >= 1000000
-                                ? `${Number(value) / 1000000}M`
-                                : Number(value) >= 1000
-                                  ? `${Number(value) / 1000}K`
-                                  : value,
-                          },
-                        },
-                      },
-                    }}
-                  />
+                      }}
+                    />
+                  </div>
                 )}
               </div>
             </section>
@@ -741,7 +765,7 @@ export default function Dashboard() {
                           </p>
 
                           <p className="text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/60 truncate">
-                            {item.accountName || item.categoryName || item.type}
+                            {getTypeLabel(item)}
                             {item.transactionDate
                               ? ` • ${new Date(
                                   item.transactionDate,

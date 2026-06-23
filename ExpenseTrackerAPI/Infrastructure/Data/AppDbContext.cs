@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using ExpenseTrackerAPI.Domain.Entities;
-using ExpenseTrackerAPI.Migrations;
 
 namespace ExpenseTrackerAPI.Infrastructure.Data;
 
@@ -67,27 +66,70 @@ public class AppDbContext : DbContext
         // --- Cấu hình Loan ---
         modelBuilder.Entity<Loan>(entity =>
         {
-            entity.Property(l => l.PrincipalAmount).HasPrecision(18, 2);
-            entity.Property(l => l.RemainingAmount).HasPrecision(18, 2);
+            entity.Property(l => l.Currency)
+                .HasMaxLength(10)
+                .IsRequired();
 
-            // Một Loan có nhiều kỳ trả nợ
+            entity.Property(l => l.PrincipalAmount)
+                .HasPrecision(18, 2);
+
+            entity.Property(l => l.RemainingPrincipalAmount)
+                .HasPrecision(18, 2);
+
+            entity.Property(l => l.InterestRate)
+                .HasPrecision(9, 4);
+
+            entity.Property(l => l.LateFeeRate)
+                .HasPrecision(9, 4);
+
+            entity.Property(l => l.PrepaymentFeeRate)
+                .HasPrecision(9, 4);
+
+            entity.Property(l => l.CounterPartyName)
+                .HasMaxLength(255)
+                .IsRequired();
+
+            entity.HasOne(l => l.User)
+                .WithMany(u => u.Loans)
+                .HasForeignKey(l => l.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
             entity.HasMany(l => l.Schedules)
-                  .WithOne(r => r.Loan)
-                  .HasForeignKey(r => r.LoanId)
-                  .OnDelete(DeleteBehavior.Cascade);
+                .WithOne(r => r.Loan)
+                .HasForeignKey(r => r.LoanId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(l => l.Transactions)
+                .WithOne(t => t.Loan)
+                .HasForeignKey(t => t.LoanId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<RepaymentSchedule>(entity =>
         {
+            entity.Property(r => r.OpeningPrincipalBalance).HasPrecision(18, 2);
             entity.Property(r => r.PrincipalAmount).HasPrecision(18, 2);
             entity.Property(r => r.InterestAmount).HasPrecision(18, 2);
+            entity.Property(r => r.FeeAmount).HasPrecision(18, 2);
+            entity.Property(r => r.PenaltyAmount).HasPrecision(18, 2);
             entity.Property(r => r.TotalAmount).HasPrecision(18, 2);
-            entity.Property(r => r.RemainingBalance).HasPrecision(18, 2);
-        });
+            entity.Property(r => r.ClosingPrincipalBalance).HasPrecision(18, 2);
 
+            entity.Property(r => r.PaidPrincipalAmount).HasPrecision(18, 2);
+            entity.Property(r => r.PaidInterestAmount).HasPrecision(18, 2);
+            entity.Property(r => r.PaidFeeAmount).HasPrecision(18, 2);
+            entity.Property(r => r.PaidPenaltyAmount).HasPrecision(18, 2);
+            entity.Property(r => r.PaidTotalAmount).HasPrecision(18, 2);
+
+            entity.HasOne(r => r.Loan)
+                .WithMany(l => l.Schedules)
+                .HasForeignKey(r => r.LoanId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
         // --- Account ---
         modelBuilder.Entity<Account>(entity =>
         {
+            entity.HasIndex(a => new { a.UserId, a.Name }).IsUnique();
             entity.Property(a => a.Balance).HasPrecision(18, 2);
 
             entity.HasOne(a => a.User)
@@ -113,12 +155,25 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Budget>(entity =>
         {
             entity.HasIndex(b => new { b.UserId, b.CategoryId, b.Month }).IsUnique();
-            entity.Property(b => b.Amount).HasColumnType("numeric(15,2)");
+            entity.Property(b => b.Amount)
+                .HasPrecision(18, 2);
+
+            entity.Property(b => b.Spent)
+                  .HasPrecision(18, 2);
+
+            entity.Property(b => b.Month)
+                  .HasMaxLength(7)
+                  .IsRequired();
+
+            entity.Property(b => b.Currency)
+                  .HasMaxLength(5)
+                  .IsRequired();
         });
 
         modelBuilder.Entity<PersonalCategoryRule>()
             .HasIndex(x => new { x.UserId, x.Type, x.Keyword, x.CategoryId })
             .IsUnique();
+
         modelBuilder.Entity<ReceiptJobResult>(entity =>
         {
             entity.OwnsOne(e => e.Data, b =>
@@ -135,5 +190,35 @@ public class AppDbContext : DbContext
             new Category { Id = 4, Name = "Giải trí", Icon = "Gamepad2", Color = "#22c55e", UserId = null },
             new Category { Id = 5, Name = "Hoá đơn", Icon = "Receipt", Color = "#2563eb", UserId = null }
         );
+
+        modelBuilder.Entity<Notification>(entity =>
+        {
+            entity.HasOne(n => n.User)
+                .WithMany()
+                .HasForeignKey(n => n.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.Property(n => n.Title)
+                .HasMaxLength(200)
+                .IsRequired();
+
+            entity.Property(n => n.Message)
+                .HasMaxLength(1000)
+                .IsRequired();
+
+            entity.Property(n => n.Type)
+                .HasMaxLength(50)
+                .IsRequired();
+
+            entity.Property(n => n.ReferenceKey)
+                .HasMaxLength(200);
+
+            entity.Property(n => n.RedirectUrl)
+                .HasMaxLength(500);
+
+            entity.HasIndex(n => new { n.UserId, n.Type, n.ReferenceKey })
+                .IsUnique()
+                .HasFilter("\"ReferenceKey\" IS NOT NULL");
+        });
     }
 }

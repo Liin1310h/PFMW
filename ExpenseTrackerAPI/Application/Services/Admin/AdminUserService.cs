@@ -1,5 +1,7 @@
 using ExpenseTrackerAPI.Application.DTOs;
 using ExpenseTrackerAPI.Application.Interfaces.Admin;
+using ExpenseTrackerAPI.Application.Interfaces.Notifications;
+using ExpenseTrackerAPI.Domain.Enums;
 using ExpenseTrackerAPI.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,10 +10,13 @@ namespace ExpenseTrackerAPI.Application.Services.Admin;
 public class AdminUserService : IAdminUserService
 {
     private readonly AppDbContext _context;
-
-    public AdminUserService(AppDbContext context)
+    private readonly INotificationService _notificationService;
+    private readonly IPushNotificationService _pushNotificationService;
+    public AdminUserService(AppDbContext context, INotificationService notificationService, IPushNotificationService pushNotificationService)
     {
         _context = context;
+        _notificationService = notificationService;
+        _pushNotificationService = pushNotificationService;
     }
 
     /// <summary>
@@ -116,7 +121,7 @@ public class AdminUserService : IAdminUserService
                 .FirstOrDefault(),
 
                 ActiveLoanCount = _context.Loans
-                .Count(l => l.UserId == x.Id && !l.IsCompleted)
+                .Count(l => l.UserId == x.Id && l.Status == LoanStatus.Active)
             })
             .FirstOrDefaultAsync();
 
@@ -133,15 +138,81 @@ public class AdminUserService : IAdminUserService
     /// <param name="isActive"></param>
     /// <returns></returns>
     /// <exception cref="Exception"></exception>
-    public async Task UpdateUserStatusAsync(int userId, bool isActive)
+    public async Task UpdateUserStatusAsync(int userId, bool isActive, int currentAdminId)
     {
         var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == userId);
 
         if (user == null)
             throw new Exception("User không tồn tại.");
 
+        // Không cho admin khoá chính mình
+        if (user.Id == currentAdminId && !isActive)
+            throw new Exception("Admin không tự khoá tài khoản của mình.");
+
+        // Không cho khóa admin cuối cùng
+        if (user.Role == "Admin" && !isActive)
+        {
+            var otherActiveAdminCount = await _context.Users.CountAsync(x =>
+                x.Role == "Admin" &&
+                x.IsActive &&
+                x.Id != userId
+            );
+
+            if (otherActiveAdminCount == 0)
+                throw new Exception("Không thể khóa admin cuối cùng của hệ thống.");
+        }
+
+        var oldStatus = user.IsActive;
+
+        // Nếu trạng thái không thay đổi thì không cần tạo thông báo
+        if (oldStatus == isActive)
+            return;
+
         user.IsActive = isActive;
         await _context.SaveChangesAsync();
+
+        if (!isActive)
+        {
+            var title = "Tài khoản đã bị khóa";
+            var message = "Tài khoản của bạn đã bị quản trị viên khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.";
+
+            await _notificationService.CreateAsync(
+                userId: user.Id,
+                title: title,
+                message: message,
+                type: "ACCOUNT_LOCKED",
+                redirectUrl: "/login",
+                referenceKey: $"account_locked_{user.Id}_{DateTime.UtcNow:yyyyMMddHHmmss}"
+            );
+
+            await _pushNotificationService.SendToUserAsync(
+                userId: user.Id,
+                title: title,
+                message: message,
+                url: "/login"
+            );
+        }
+        else
+        {
+            var title = "Tài khoản đã được mở khóa";
+            var message = "Tài khoản của bạn đã được quản trị viên mở khóa. Bạn có thể đăng nhập và tiếp tục sử dụng hệ thống.";
+
+            await _notificationService.CreateAsync(
+                userId: user.Id,
+                title: title,
+                message: message,
+                type: "ACCOUNT_UNLOCKED",
+                redirectUrl: "/login",
+                referenceKey: $"account_unlocked_{user.Id}_{DateTime.UtcNow:yyyyMMddHHmmss}"
+            );
+
+            await _pushNotificationService.SendToUserAsync(
+                userId: user.Id,
+                title: title,
+                message: message,
+                url: "/login"
+            );
+        }
     }
 
     /// <summary>
@@ -162,23 +233,6 @@ public class AdminUserService : IAdminUserService
             throw new Exception("User không tồn tại.");
 
         user.Role = role;
-        await _context.SaveChangesAsync();
-    }
-
-    /// <summary>
-    /// Xoá mềm (inactive=true)
-    /// </summary>
-    /// <param name="userId"></param>
-    /// <returns></returns>
-    /// <exception cref="Exception"></exception>
-    public async Task SoftDeleteUserAsync(int userId)
-    {
-        var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == userId);
-
-        if (user == null)
-            throw new Exception("User không tồn tại.");
-
-        user.IsActive = false;
         await _context.SaveChangesAsync();
     }
 

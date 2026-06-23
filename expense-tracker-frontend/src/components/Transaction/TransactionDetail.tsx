@@ -15,6 +15,7 @@ import {
 import { DynamicIcon } from "../Base/DynamicIcon";
 import { useTranslation } from "../../hook/useTranslation";
 import type { TransactionDetailType } from "../../types/transactionDetail";
+import { TransactionType } from "../../types/enum";
 
 interface Props {
   transaction: TransactionDetailType;
@@ -26,11 +27,11 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
 
   if (!transaction) return null;
 
-  const isExpense = transaction.type === "expense";
-  const isIncome = transaction.type === "income";
-  const isLend = transaction.type === "lend";
-  const isBorrow = transaction.type === "borrow";
-  const isTransfer = transaction.type === "transfer";
+  const isExpense = transaction.type === TransactionType.Expense;
+  const isIncome = transaction.type === TransactionType.Income;
+  const isLend = transaction.type === TransactionType.Lend;
+  const isBorrow = transaction.type === TransactionType.Borrow;
+  const isTransfer = transaction.type === TransactionType.Transfer;
   const isDebt = isLend || isBorrow;
 
   const formatMoney = (value: number, currency: string) => {
@@ -56,15 +57,15 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
 
   const getTypeLabel = () => {
     switch (transaction.type) {
-      case "expense":
+      case TransactionType.Expense:
         return t.common.expense;
-      case "income":
+      case TransactionType.Income:
         return t.common.income;
-      case "lend":
+      case TransactionType.Lend:
         return t.common.lend;
-      case "borrow":
+      case TransactionType.Borrow:
         return t.common.borrow;
-      case "transfer":
+      case TransactionType.Transfer:
         return t.common.transfer;
       default:
         return transaction.type;
@@ -73,32 +74,32 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
 
   const getTypeIcon = () => {
     switch (transaction.type) {
-      case "expense":
-        return <ArrowDownRight size={18} className="text-[#C86B3C]" />;
-      case "income":
-        return <ArrowUpRight size={18} className="text-[#6F8F72]" />;
-      case "lend":
-        return <HandCoins size={18} className="text-[#5F8A8B]" />;
-      case "borrow":
-        return <Handshake size={18} className="text-[#C86B3C]" />;
-      case "transfer":
-        return <ArrowLeftRight size={18} className="text-[#5F8A8B]" />;
+      case TransactionType.Expense:
+        return <ArrowDownRight size={18} />;
+      case TransactionType.Income:
+        return <ArrowUpRight size={18} />;
+      case TransactionType.Lend:
+        return <HandCoins size={18} />;
+      case TransactionType.Borrow:
+        return <Handshake size={18} />;
+      case TransactionType.Transfer:
+        return <ArrowLeftRight size={18} />;
       default:
-        return <Wallet size={18} className="text-[#D6B56D]" />;
+        return <Wallet size={18} />;
     }
   };
 
   const getTypeBadgeClass = () => {
     switch (transaction.type) {
-      case "expense":
+      case TransactionType.Expense:
         return "bg-[#C86B3C] text-[#FFF4D8]";
-      case "income":
+      case TransactionType.Income:
         return "bg-[#6F8F72] text-[#FFF4D8]";
-      case "lend":
+      case TransactionType.Lend:
         return "bg-[#5F8A8B] text-[#FFF4D8]";
-      case "borrow":
+      case TransactionType.Borrow:
         return "bg-[#C86B3C] text-[#FFF4D8]";
-      case "transfer":
+      case TransactionType.Transfer:
         return "bg-[#5F8A8B] text-[#FFF4D8]";
       default:
         return "bg-[#263B2B] text-[#F4E7C5]";
@@ -121,15 +122,14 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
   };
 
   const showCategory =
-    !!transaction.categoryId && transaction.type !== "transfer" && !isDebt;
+    !!transaction.categoryId &&
+    transaction.type !== TransactionType.Transfer &&
+    !isDebt;
 
   return (
     <div
-      className="relative w-full max-w-xl max-h-[90vh] overflow-auto
-      rounded-[2rem]
-      bg-[#FFF9E8] dark:bg-[#263B2B]
-      border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-      shadow-[0_30px_90px_rgba(0,0,0,0.32)]
+      className="relative w-full max-w-xl max-h-[90vh] overflow-x-hidden overflow-y-auto rounded-[2rem] bg-[#FFF9E8] dark:bg-[#263B2B]
+      border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10 shadow-[0_30px_90px_rgba(0,0,0,0.32)]
       animate-in fade-in zoom-in duration-300 custom-scrollbar"
     >
       <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />

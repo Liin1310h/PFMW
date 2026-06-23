@@ -58,7 +58,8 @@ namespace ExpenseTrackerAPI.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "Name")
+                        .IsUnique();
 
                     b.ToTable("Accounts");
                 });
@@ -111,7 +112,8 @@ namespace ExpenseTrackerAPI.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("Amount")
-                        .HasColumnType("numeric(15,2)");
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("CategoryId")
                         .HasColumnType("integer");
@@ -121,11 +123,17 @@ namespace ExpenseTrackerAPI.Migrations
 
                     b.Property<string>("Currency")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
 
                     b.Property<string>("Month")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<decimal>("Spent")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -229,30 +237,42 @@ namespace ExpenseTrackerAPI.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("AllocationStrategy")
+                        .HasColumnType("integer");
+
                     b.Property<string>("CounterPartyName")
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<int>("CounterPartyType")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Currency")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
 
-                    b.Property<DateTime?>("DueDate")
+                    b.Property<DateTime>("DueDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("Duration")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DurationUnit")
+                        .HasColumnType("integer");
+
                     b.Property<decimal>("InterestRate")
-                        .HasColumnType("decimal(5,2)");
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)");
 
-                    b.Property<string>("InterestUnit")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                    b.Property<int>("InterestUnit")
+                        .HasColumnType("integer");
 
-                    b.Property<bool>("IsCompleted")
+                    b.Property<bool>("IsInterestAccruedDaily")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsLending")
@@ -261,6 +281,10 @@ namespace ExpenseTrackerAPI.Migrations
                     b.Property<bool>("IsRecurringReminder")
                         .HasColumnType("boolean");
 
+                    b.Property<decimal?>("LateFeeRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)");
+
                     b.Property<DateTime?>("NextReminderDate")
                         .HasColumnType("timestamp with time zone");
 
@@ -268,23 +292,38 @@ namespace ExpenseTrackerAPI.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int?>("PaymentDayOfMonth")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("PrepaymentFeeRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<int>("PrepaymentPolicy")
+                        .HasColumnType("integer");
+
                     b.Property<decimal>("PrincipalAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<decimal>("RemainingAmount")
+                    b.Property<decimal>("RemainingPrincipalAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("ReminderBeforeDays")
                         .HasColumnType("integer");
 
-                    b.Property<string>("ReminderFrequency")
-                        .IsRequired()
-                        .HasColumnType("text");
+                    b.Property<int>("ReminderFrequency")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RepaymentMethod")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime>("StartDate")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
 
                     b.Property<int>("UserId")
                         .HasColumnType("integer");
@@ -312,25 +351,35 @@ namespace ExpenseTrackerAPI.Migrations
 
                     b.Property<string>("Message")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("RedirectUrl")
-                        .HasColumnType("text");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ReferenceKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("Type")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
 
                     b.Property<int>("UserId")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "Type", "ReferenceKey")
+                        .IsUnique()
+                        .HasFilter("\"ReferenceKey\" IS NOT NULL");
 
                     b.ToTable("Notifications");
                 });
@@ -357,10 +406,9 @@ namespace ExpenseTrackerAPI.Migrations
                     b.Property<DateTime>("LastUsedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Type")
-                        .IsRequired()
+                    b.Property<int>("Type")
                         .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("integer");
 
                     b.Property<int>("UserId")
                         .HasColumnType("integer");
@@ -446,12 +494,23 @@ namespace ExpenseTrackerAPI.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<decimal>("ClosingPrincipalBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<DateTime>("DueDate")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("FeeAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("InterestAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("InterestDays")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("IsPaid")
                         .HasColumnType("boolean");
@@ -459,28 +518,52 @@ namespace ExpenseTrackerAPI.Migrations
                     b.Property<int>("LoanId")
                         .HasColumnType("integer");
 
+                    b.Property<decimal>("OpeningPrincipalBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<DateTime?>("PaidDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal>("PaidFeeAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<decimal>("PaidInterestAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("PaidPenaltyAmount")
+                        .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("PaidPrincipalAmount")
+                        .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("PaidTotalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("PenaltyAmount")
+                        .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("Period")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime>("PeriodEndDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("PeriodStartDate")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<decimal>("PrincipalAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<decimal>("RemainingBalance")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
 
                     b.Property<decimal>("TotalAmount")
                         .HasPrecision(18, 2)
@@ -545,10 +628,9 @@ namespace ExpenseTrackerAPI.Migrations
                     b.Property<DateTime>("TransactionDate")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Type")
-                        .IsRequired()
+                    b.Property<int>("Type")
                         .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("integer");
 
                     b.Property<int>("UserId")
                         .HasColumnType("integer");
@@ -854,9 +936,8 @@ namespace ExpenseTrackerAPI.Migrations
                                     b2.Property<DateTime>("TransactionDate")
                                         .HasColumnType("timestamp with time zone");
 
-                                    b2.Property<string>("Type")
-                                        .IsRequired()
-                                        .HasColumnType("text");
+                                    b2.Property<int>("Type")
+                                        .HasColumnType("integer");
 
                                     b2.Property<decimal?>("UnitPrice")
                                         .HasColumnType("numeric");
@@ -899,7 +980,8 @@ namespace ExpenseTrackerAPI.Migrations
 
                     b.HasOne("ExpenseTrackerAPI.Domain.Entities.Loan", "Loan")
                         .WithMany("Transactions")
-                        .HasForeignKey("LoanId");
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("ExpenseTrackerAPI.Domain.Entities.Account", "ToAccount")
                         .WithMany("TransactionsTo")
