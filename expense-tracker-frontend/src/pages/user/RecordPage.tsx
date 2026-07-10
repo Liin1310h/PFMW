@@ -274,7 +274,7 @@ export default function RecordPage() {
       setOcrResult(null);
     } catch (error) {
       console.error("Create OCR transactions error:", error);
-      toast.error("Lỗi khi lưu giao dịch");
+      toast.error(error?.response?.data || "Lỗi khi lưu giao dịch");
     } finally {
       setLoading(false);
     }

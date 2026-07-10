@@ -667,6 +667,11 @@ public class ReceiptParserService : IReceiptParserService
         if (result.Items.Any(x => x.Amount > 0 && !string.IsNullOrWhiteSpace(x.Name)))
             score += 0.1;
 
+        if (!result.Items.Any())
+        {
+            score = Math.Min(score, 0.5); 
+        }
+
         return Math.Min(score, 1.0);
     }
 

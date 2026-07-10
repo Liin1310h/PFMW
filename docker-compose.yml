@@ -16,7 +16,7 @@ services:
     volumes: #Persist dữ liệu DB
       - db_data:/var/lib/postgresql/data
     healthcheck: #Kiểm tra DB ready? (mỗi 5s, timeout 5s, thử tối đa 5l)
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -47,15 +47,23 @@ services:
     ports:
       - "8002:8002"
     environment:
+      - OCR_USE_GPU=false
+      - OCR_USE_VIETOCR=true
       - OMP_NUM_THREADS=2
       - MKL_NUM_THREADS=2
       - OPENBLAS_NUM_THREADS=2
       - NUMEXPR_NUM_THREADS=2
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
   #! ML
   ml:
     build: ./MLServer
     container_name: ml-service
-
+    ports:
+      - "8001:8001"
   #! Frontend
   frontend:
     build: ./expense-tracker-frontend

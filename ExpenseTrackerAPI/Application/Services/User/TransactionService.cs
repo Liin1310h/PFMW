@@ -94,10 +94,10 @@ public class TransactionService : ITransactionService
     /// <param name="userId"></param>
     /// <returns></returns>
     /// <exception cref="Exception"></exception>
-    private async Task EnsureCategoryIsValidAsync(int? categoryId, int userId)
+    private async Task EnsureExpenseCategoryIsValidAsync(int? categoryId, int userId)
     {
-        if (!categoryId.HasValue)
-            return;
+       if (!categoryId.HasValue || categoryId.Value <= 0)
+        throw new Exception("Vui lòng chọn danh mục cho giao dịch chi tiêu.");
 
         var exists = await _context.Categories.AnyAsync(c =>
             c.Id == categoryId.Value &&
@@ -142,6 +142,32 @@ public class TransactionService : ITransactionService
     }
 
     /// <summary>
+    /// !Tính số tiền áp dụng vào tài khoản theo rate cũ
+    /// </summary>
+    /// <param name="transaction"></param>
+    /// <param name="newAmount"></param>
+    /// <param name="account"></param>
+    /// <returns></returns>
+    /// <exception cref="Exception"></exception>
+    private static decimal GetAppliedAmountByStoredRate(Transaction transaction, decimal newAmount, Account account)
+    {
+        if (transaction.Amount <= 0)
+            throw new Exception("Số tiền cũ của giao dịch không hợp lệ.");
+
+        if (string.Equals(transaction.Currency, account.Currency, StringComparison.OrdinalIgnoreCase))
+            return newAmount;
+
+        if (!transaction.ConvertedAmount.HasValue ||
+            !string.Equals(transaction.ConvertedCurrency, account.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new Exception("Không tìm thấy tỷ giá cũ đã lưu của giao dịch để cập nhật số tiền.");
+        }
+
+        var oldRate = transaction.ConvertedAmount.Value / transaction.Amount;
+        return newAmount * oldRate;
+    }
+
+    /// <summary>
     /// TODO Hàm tạo giao dịch
     /// </summary>
     /// <param name="request"></param>
@@ -154,8 +180,15 @@ public class TransactionService : ITransactionService
 
         if (request.Amount <= 0) throw new Exception("Số tiền phải lớn hơn 0.");
 
-        await EnsureCategoryIsValidAsync(request.CategoryId, userId);
-
+        if (request.Type == TransactionType.Expense)
+        {
+            await EnsureExpenseCategoryIsValidAsync(request.CategoryId, userId);
+        }
+        else
+        {
+            request.CategoryId = null;
+        }
+        
         var transactionDate = NormalizeTransactionDate(request.TransactionDate);
         var transactionCurrency = NormalizeCurrency(request.Currency);
 
@@ -254,10 +287,16 @@ public class TransactionService : ITransactionService
 
         if (request.Amount <= 0) throw new Exception("Số tiền phải lớn hơn 0.");
 
-        await EnsureCategoryIsValidAsync(request.CategoryId, userId);
+        if (request.Type == TransactionType.Expense)
+        {
+            await EnsureExpenseCategoryIsValidAsync(request.CategoryId, userId);
+        }
+        else
+        {
+            request.CategoryId = null;
+        }
 
         var newTransactionDate = NormalizeTransactionDate(request.TransactionDate);
-        var newCurrency = NormalizeCurrency(request.Currency);
 
         await using var dbTrans = await _context.Database.BeginTransactionAsync();
 
@@ -274,101 +313,157 @@ public class TransactionService : ITransactionService
                 throw new Exception("Không được cập nhật giao dịch thuộc khoản vay ở TransactionService");
 
             EnsureNormalTransactionType(transaction.Type);
-            oldSnapshot = new TransactionSnapshot
-            {
-                Type = transaction.Type,
-                Amount = transaction.Amount,
-                Currency = transaction.Currency,
-                CategoryId = transaction.CategoryId,
-                TransactionDate = transaction.TransactionDate,
-                Note = transaction.Note
-            };
 
             var oldAccountId = transaction.FromAccountId ?? transaction.ToAccountId;
             if (oldAccountId == null)
                 throw new Exception("Transaction không có account hợp lệ.");
 
-            var oldAccount = await GetOwnedAccountAsync(oldAccountId.Value, userId);
+            if (request.Type != transaction.Type)
+                throw new Exception("Không được sửa loại giao dịch. Hãy xoá giao dịch cũ và tạo giao dịch mới.");
 
-            // 1. Rollback số dư cũ
-            decimal oldAppliedAmount = await GetAppliedAmountForAccountAsync(transaction, oldAccount);
+            if(request.AccountId !=oldAccountId.Value)
+                throw new Exception("Không được sửa tài khoản của giao dịch. Hãy xóa giao dịch cũ và tạo giao dịch mới.");
 
-            if (IsExpenseLike(transaction.Type))
+            var oldCurrency = NormalizeCurrency(transaction.Currency);
+            if (!string.IsNullOrWhiteSpace(request.Currency))
             {
-                oldAccount.Balance += oldAppliedAmount;
+                var requestedCurrency = NormalizeCurrency(request.Currency);
+                if (!string.Equals(requestedCurrency, oldCurrency, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("Không được sửa đơn vị tiền tệ của giao dịch.");
+            }
+
+            oldSnapshot = new TransactionSnapshot
+            {
+                Type = transaction.Type,
+                Amount = transaction.Amount,
+                Currency = oldCurrency,
+                CategoryId = transaction.CategoryId,
+                TransactionDate = transaction.TransactionDate,
+                Note = transaction.Note
+            };
+
+            var account = await GetOwnedAccountAsync(oldAccountId.Value, userId);
+
+            var amountChanged = transaction.Amount != request.Amount;
+            var expenseBudgetChanged = IsExpenseLike(transaction.Type) &&
+                (amountChanged ||
+                 transaction.CategoryId != request.CategoryId ||
+                 transaction.TransactionDate != newTransactionDate);
+
+            decimal oldAppliedAmount = 0;
+            decimal newAppliedAmount = 0;
+            
+            //1. Chỉ rollback khi amount thay đổi
+            if (amountChanged)
+            {
+                oldAppliedAmount = await GetAppliedAmountForAccountAsync(transaction, account);
+
+                // Rollback amount cũ
+                if (IsExpenseLike(transaction.Type))
+                {
+                    account.Balance += oldAppliedAmount;
+                }
+                else if (IsIncomeLike(transaction.Type))
+                {
+                    if (account.Balance < oldAppliedAmount)
+                        throw new Exception("Không thể cập nhật vì số dư hiện tại không đủ để hoàn tác giao dịch.");
+
+                    account.Balance -= oldAppliedAmount;
+                }
+
+                // Apply amount mới theo tỷ giá cũ đã lưu, không lấy rate mới.
+                newAppliedAmount = GetAppliedAmountByStoredRate(transaction, request.Amount, account);
+                var balanceBefore = account.Balance;
+
+                if (IsExpenseLike(transaction.Type))
+                {
+                    if (account.Balance < newAppliedAmount)
+                        throw new Exception("Số dư tài khoản không đủ.");
+
+                    account.Balance -= newAppliedAmount;
+                }
+                else if (IsIncomeLike(transaction.Type))
+                {
+                    account.Balance += newAppliedAmount;
+                }
+
+                transaction.BalanceBefore = balanceBefore;
+                transaction.BalanceAfter = account.Balance;
+            }
+
+            //2. Chỉ update budget khi là expense, đổi amount/category/date
+            if (expenseBudgetChanged)
+            {
                 await _budgetService.RollbackExpenseAsync(
                     userId,
                     transaction.CategoryId,
                     transaction.TransactionDate,
                     transaction.Amount,
-                    transaction.Currency);
-            }
-            else if (IsIncomeLike(transaction.Type))
-            {
-                if (oldAccount.Balance < oldAppliedAmount)
-                    throw new Exception("Không thể cập nhật vì số dư hiện tại không đủ để hoàn tác giao dịch");
-                oldAccount.Balance -= oldAppliedAmount;
-            }
-
-            // 2. Áp dụng số dư mới
-            var newAccount = (oldAccountId == request.AccountId) ? oldAccount : await GetOwnedAccountAsync(request.AccountId, userId);
-            decimal newAppliedAmount = await ConvertIfNeededAsync(request.Amount, newCurrency, newAccount.Currency);
-            decimal balanceBefore = newAccount.Balance;
-
-            if (IsExpenseLike(request.Type))
-            {
-                if (newAccount.Balance < newAppliedAmount) throw new Exception("Số dư tài khoản mới không đủ.");
-                newAccount.Balance -= newAppliedAmount;
+                    oldCurrency);
 
                 await _budgetService.ApplyExpenseAsync(
                     userId,
                     request.CategoryId,
                     newTransactionDate,
                     request.Amount,
-                    newCurrency);
+                    oldCurrency);
             }
-            else newAccount.Balance += newAppliedAmount;
-
-            var sameCurrency = string.Equals(newCurrency, newAccount.Currency, StringComparison.OrdinalIgnoreCase);
 
             // 3. Cập nhật Transaction object
-            transaction.Type = request.Type;
             transaction.Amount = request.Amount;
-            transaction.Currency = newCurrency;
+            transaction.Currency = oldCurrency;
 
-            transaction.ConvertedCurrency = sameCurrency ? null : newAccount.Currency;
-            transaction.ConvertedAmount = sameCurrency ? null : newAppliedAmount;
+            if (amountChanged)
+            {
+                var sameCurrency = string.Equals(oldCurrency, account.Currency, StringComparison.OrdinalIgnoreCase);
+                transaction.ConvertedCurrency = sameCurrency ? null : account.Currency;
+                transaction.ConvertedAmount = sameCurrency ? null : newAppliedAmount;
+            }
 
-            transaction.FromAccountId = IsExpenseLike(request.Type) ? request.AccountId : null;
-            transaction.ToAccountId = IsIncomeLike(request.Type) ? request.AccountId : null;
+            transaction.FromAccountId = IsExpenseLike(transaction.Type) ? oldAccountId.Value : null;
+            transaction.ToAccountId = IsIncomeLike(transaction.Type) ? oldAccountId.Value : null;
 
             transaction.CategoryId = request.CategoryId;
             transaction.Note = request.Note ?? string.Empty;
             transaction.TransactionDate = newTransactionDate;
 
-            transaction.BalanceBefore = balanceBefore;
-            transaction.BalanceAfter = newAccount.Balance;
-
-            //!  Xoá ảnh cũ thêm ảnh mới
-            var oldImages = await _context.TransactionImages
-                .Where(i => i.TransactionId == transaction.Id)
-                .ToListAsync();
-            if (oldImages.Any())
+            //!  Cập nhật ảnh
+            if (request.ImageUrls != null)
             {
-                _context.TransactionImages.RemoveRange(oldImages);
+                var oldImages = await _context.TransactionImages
+                    .Where(i => i.TransactionId == transaction.Id)
+                    .ToListAsync();
+
+                var requestUrls = request.ImageUrls
+                    .Where(url => !string.IsNullOrWhiteSpace(url))
+                    .Distinct()
+                    .ToList();
+
+                var imagesToRemove = oldImages
+                    .Where(img => !requestUrls.Contains(img.ImageUrl))
+                    .ToList();
+
+                var oldUrls = oldImages
+                    .Select(img => img.ImageUrl)
+                    .ToHashSet();
+
+                var imagesToAdd = requestUrls
+                    .Where(url => !oldUrls.Contains(url))
+                    .Select(url => new TransactionImage
+                    {
+                        TransactionId = transaction.Id,
+                        ImageUrl = url,
+                        CreatedAt = DateTime.UtcNow
+                    })
+                    .ToList();
+
+                if (imagesToRemove.Any())
+                    _context.TransactionImages.RemoveRange(imagesToRemove);
+
+                if (imagesToAdd.Any())
+                    _context.TransactionImages.AddRange(imagesToAdd);
             }
 
-            if (request.ImageUrls != null && request.ImageUrls.Count > 0)
-            {
-                var newImages = request.ImageUrls.Select(url => new TransactionImage
-                {
-                    TransactionId = transaction.Id,
-                    ImageUrl = url,
-                    CreatedAt = DateTime.UtcNow
-                }).ToList();
-
-                _context.TransactionImages.AddRange(newImages);
-            }
             await _context.SaveChangesAsync();
             await dbTrans.CommitAsync();
         }
@@ -440,6 +535,9 @@ public class TransactionService : ITransactionService
                 //Hoàn hoặc thu hồi tiền cho tài khoản
                 if (IsExpenseLike(transaction.Type))
                 {
+                    if (!transaction.CategoryId.HasValue)
+                        throw new Exception("Giao dịch chi tiêu không có danh mục nên không thể rollback ngân sách.");
+
                     account.Balance += appliedAmount;
                     await _budgetService.RollbackExpenseAsync(userId, transaction.CategoryId, transaction.TransactionDate, transaction.Amount, transaction.Currency);
                 }
@@ -866,7 +964,10 @@ public class TransactionService : ITransactionService
                 if (item.Amount <= 0)
                     throw new Exception("Số tiền phải lớn hơn 0.");
 
-                await EnsureCategoryIsValidAsync(item.CategoryId, userId);
+                if (!item.CategoryId.HasValue || item.CategoryId.Value <= 0)
+                    throw new Exception($"Giao dịch \"{item.Note}\" chưa chọn danh mục.");
+
+                await EnsureExpenseCategoryIsValidAsync(item.CategoryId, userId);
 
                 var accountId = item.FromAccountId ?? request.DefaultAccountId;
 
@@ -973,26 +1074,27 @@ public class TransactionService : ITransactionService
         }).Cast<object>().ToList();
     }
 
-    private async Task RunAfterTransactionCommittedAsync(
-       Transaction transaction,
-       TransactionSnapshot? oldSnapshot)
+    private async Task RunAfterTransactionCommittedAsync(Transaction transaction, TransactionSnapshot? oldSnapshot)
     {
         try
         {
-            if (oldSnapshot != null)
+            if (IsExpenseLike(transaction.Type))
             {
-                await _personalCategoryRuleService.UnlearnAsync(
-                    transaction.UserId,
-                    oldSnapshot.Note,
-                    oldSnapshot.Type,
-                    oldSnapshot.CategoryId);
-            }
+                if (oldSnapshot != null)
+                {
+                    await _personalCategoryRuleService.UnlearnAsync(
+                        transaction.UserId,
+                        oldSnapshot.Note,
+                        oldSnapshot.Type,
+                        oldSnapshot.CategoryId);
+                }
 
-            await _personalCategoryRuleService.LearnAsync(
-                transaction.UserId,
-                transaction.Note,
-                transaction.Type,
-                transaction.CategoryId);
+                await _personalCategoryRuleService.LearnAsync(
+                    transaction.UserId,
+                    transaction.Note,
+                    transaction.Type,
+                    transaction.CategoryId);
+            }
         }
         catch (Exception ex)
         {
@@ -1015,12 +1117,11 @@ public class TransactionService : ITransactionService
         }
     }
 
-    private async Task RunAfterDeleteCommittedAsync(
-        int userId,
-        TransactionSnapshot oldSnapshot)
+    private async Task RunAfterDeleteCommittedAsync(int userId, TransactionSnapshot oldSnapshot)
     {
         try
         {
+            if (!IsExpenseLike(oldSnapshot.Type)) return;
             await _personalCategoryRuleService.UnlearnAsync(
                 userId,
                 oldSnapshot.Note,

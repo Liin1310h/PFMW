@@ -62,7 +62,7 @@ export default function AIInputMenu({
             </p>
           </button>
 
-          {/* Voice */}
+          {/* Voice
           <button
             type="button"
             onClick={() => {
@@ -90,7 +90,7 @@ export default function AIInputMenu({
             <p className="text-xs font-black uppercase tracking-widest text-[#263B2B] dark:text-[#F4E7C5] whitespace-nowrap">
               Nhập bằng giọng nói
             </p>
-          </button>
+          </button> */}
         </div>
       )}
 

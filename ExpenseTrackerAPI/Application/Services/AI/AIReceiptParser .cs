@@ -29,7 +29,7 @@ namespace ExpenseTrackerAPI.Application.Services.AI
             // Tạo request body
             var request = new
             {
-                model = "gpt-4.1-mini",
+                model = "gpt-5.4-mini",
                 messages = new[]
                 {
                 new { role = "user", content = prompt }
@@ -45,7 +45,7 @@ namespace ExpenseTrackerAPI.Application.Services.AI
 
             // Đọc response content
             var json = await response.Content.ReadAsStringAsync();
-
+            Console.WriteLine($">>>>> PHẢN HỒI THỰC TẾ TỪ OPENAI: {json}");
             // parse response → ParsedReceiptDto
             return ParseJson(json);
         }
@@ -59,8 +59,12 @@ namespace ExpenseTrackerAPI.Application.Services.AI
         {
             try
             {
+                var options = new System.Text.Json.JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                };
                 // Map JSON => object
-                var openAiResponse = System.Text.Json.JsonSerializer.Deserialize<OpenAIResponse>(json);
+                var openAiResponse = System.Text.Json.JsonSerializer.Deserialize<OpenAIResponse>(json,options);
                 // Lấy nội dung
                 var content = openAiResponse?
                     .Choices?
@@ -69,12 +73,20 @@ namespace ExpenseTrackerAPI.Application.Services.AI
                     .Content;
 
                 if (string.IsNullOrWhiteSpace(content))
+                {
+                    Console.WriteLine("LỖI: Content lấy từ OpenAI bị rỗng. Có thể mapping OpenAIResponse bị sai.");
                     return null;
+                }
+                content = content.Replace("```json", "").Replace("```", "").Trim();
 
                 // parse JSON do AI trả về
-                var aiData = System.Text.Json.JsonSerializer.Deserialize<AIReceiptDto>(content);
+                var aiData = System.Text.Json.JsonSerializer.Deserialize<AIReceiptDto>(content,options);
 
-                if (aiData == null) return null;
+                if (aiData == null) 
+                {
+                    Console.WriteLine("LỖI: Parse DTO nghiệp vụ thất bại.");
+                    return null;
+                }
 
                 return new ParsedReceiptDto
                 {
@@ -92,8 +104,9 @@ namespace ExpenseTrackerAPI.Application.Services.AI
                     ParseConfidence = 0.85 // AI mặc định cao hơn rule
                 };
             }
-            catch
+            catch (Exception ex)
             {
+                Console.WriteLine($"Parse JSON Error: {ex.Message}");
                 return null;
             }
         }

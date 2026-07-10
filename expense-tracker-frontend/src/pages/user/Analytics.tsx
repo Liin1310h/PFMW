@@ -143,7 +143,7 @@ export default function Analytics() {
   }, [calendarDays, currentDate, viewMode]);
 
   useEffect(() => {
-    if (!currency || calendarDays.length === 0) return;
+    if (!currency) return;
 
     let cancelled = false;
 
@@ -151,8 +151,15 @@ export default function Analytics() {
       try {
         setSummaryLoading(true);
 
-        const fromDate = calendarDays[0].toDate();
-        const toDate = calendarDays[calendarDays.length - 1].toDate();
+        const fromDate =
+          viewMode === "month"
+            ? currentDate.startOf("month").startOf("day").toDate()
+            : currentDate.startOf("week").startOf("day").toDate();
+
+        const toDate =
+          viewMode === "month"
+            ? currentDate.endOf("month").endOf("day").toDate()
+            : currentDate.endOf("week").endOf("day").toDate();
 
         const data = await getDailySummary(currency, fromDate, toDate);
 
@@ -181,7 +188,7 @@ export default function Analytics() {
     return () => {
       cancelled = true;
     };
-  }, [calendarDays, currency]);
+  }, [currentDate, viewMode, currency]);
 
   useEffect(() => {
     if (!currency) return;
@@ -279,13 +286,23 @@ export default function Analytics() {
       totalIncome > 0 ? Math.round((totalExpense / totalIncome) * 100) : 0;
 
     const daysInCurrentPeriod = calendarDays.filter((d) => {
-      if (viewMode === "month") return d.month() === currentDate.month();
+      if (viewMode === "month") return d.isSame(currentDate, "month");
       return true;
     });
 
-    const elapsedDays = daysInCurrentPeriod.filter((d) =>
-      d.isBefore(dayjs().add(1, "day"), "day"),
-    );
+    const today = dayjs();
+
+    const elapsedDays = daysInCurrentPeriod.filter((d) => {
+      if (currentDate.isSame(today, "month")) {
+        return d.isSame(today, "day") || d.isBefore(today, "day");
+      }
+
+      if (currentDate.isBefore(today, "month")) {
+        return true;
+      }
+
+      return false;
+    });
 
     const activeDays = Math.max(
       1,

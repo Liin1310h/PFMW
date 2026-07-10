@@ -19,9 +19,20 @@ public class DashboardService : IDashboardService
 
     public async Task<DashboardDto> GetDashboardAsync(int userId, string currency)
     {
+        var now = DateTime.UtcNow;
+        var startOfMonth = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var startOfNextMonth = startOfMonth.AddMonths(1);
+
         var transactions = await _context.Transactions
-            .Where(t => t.UserId == userId)
-            .Select(t => new { t.Amount, t.Currency, t.Type })
+            .Where(t => t.UserId == userId
+                    && t.TransactionDate >= startOfMonth
+                    && t.TransactionDate < startOfNextMonth)
+            .Select(t => new 
+            { 
+                t.Amount, 
+                t.Currency, 
+                t.Type 
+            })
             .ToListAsync();
 
         var rates = await _currencyService.GetRatesAsync(currency);

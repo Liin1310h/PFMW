@@ -67,7 +67,7 @@ export default function BudgetModal({
     <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 overflow-hidden">
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-[#263B2B]/78 backdrop-blur-xl animate-in fade-in duration-300"
+        className="absolute inset-0 bg-[#263B2B]/80 backdrop-blur-xl animate-in fade-in duration-300"
         onClick={onClose}
       />
 

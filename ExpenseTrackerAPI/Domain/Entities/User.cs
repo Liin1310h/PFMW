@@ -43,7 +43,4 @@ public class User
 
     [JsonIgnore]
     public virtual ICollection<Budget> Budgets { get; set; } = new List<Budget>();
-
-    [JsonIgnore]
-    public virtual ICollection<AuditLog> AuditLogs { get; set; } = new List<AuditLog>();
 }

@@ -69,10 +69,7 @@ export default function ReceiptPreviewList({
         fromAccountId: item.fromAccountId ?? accounts?.[0]?.id ?? null,
         categoryId: item.categoryId ?? null,
         amount: Number(item.amount || 0),
-        transactionDate:
-          item.transactionDate?.slice(0, 10) ||
-          data?.transactionDate?.slice(0, 10) ||
-          new Date(),
+        transactionDate: toDateTimeLocalInput(item.transactionDate || data?.transactionDate)
       })),
     );
   }, [data?.jobId]);
@@ -121,7 +118,7 @@ export default function ReceiptPreviewList({
         note: item.note || "",
         amount: Number(item.amount || 0),
         type: item.type ?? TransactionType.Expense,
-        transactionDate: item.transactionDate,
+        transactionDate: toUtcIsoString(item.transactionDate),
         categoryId:
           item.categoryId !== null && item.categoryId !== undefined
             ? Number(item.categoryId)

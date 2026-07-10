@@ -119,6 +119,9 @@ public class ReceiptTransactionFlowService : IReceiptTransactionFlowService
             {
                 throw new Exception("Parsed result contains no items list.");
             }
+
+            var transactionDateUtc = EnsureUtc(parsed.TransactionDate ?? DateTime.UtcNow);
+
             var previews = parsed.Items.Select(item => new ReceiptTransactionPreviewDto
             {
                 TempId = Guid.NewGuid().ToString(),
@@ -126,7 +129,7 @@ public class ReceiptTransactionFlowService : IReceiptTransactionFlowService
                 Type = TransactionType.Expense,
                 Amount = item.Amount ?? 0,
                 Currency = parsed.Currency ?? "VND",
-                TransactionDate = parsed.TransactionDate ?? DateTime.UtcNow,
+                TransactionDate = transactionDateUtc,
                 Note = BuildTransactionNote(parsed.Merchant, item.Name),
                 CategoryId = item.CategoryId,
                 CategoryName = item.CategoryName,
@@ -146,7 +149,7 @@ public class ReceiptTransactionFlowService : IReceiptTransactionFlowService
             var data = new ReceiptTransactionPreviewDataDto
             {
                 Merchant = parsed.Merchant,
-                TransactionDate = parsed.TransactionDate?.ToUniversalTime(),
+                TransactionDate = transactionDateUtc,
                 TotalAmount = parsed.TotalAmount,
                 Currency = parsed.Currency ?? "VND",
                 RawText = parsed.RawText,
@@ -233,6 +236,22 @@ public class ReceiptTransactionFlowService : IReceiptTransactionFlowService
             return itemName;
 
         return $"{merchant} - {itemName}";
+    }
+
+    private DateTime EnsureUtc(DateTime dateTime)
+    {
+        return dateTime.Kind switch
+        {
+            DateTimeKind.Utc => dateTime,
+            DateTimeKind.Local => dateTime.ToUniversalTime(),
+            DateTimeKind.Unspecified => DateTime.SpecifyKind(dateTime, DateTimeKind.Local).ToUniversalTime(),
+            _ => DateTime.SpecifyKind(dateTime, DateTimeKind.Utc)
+        };
+    }
+
+    private DateTime? EnsureUtc(DateTime? dateTime)
+    {
+        return dateTime.HasValue ? EnsureUtc(dateTime.Value) : null;
     }
     #endregion
     /// <summary>
