@@ -11,8 +11,9 @@ public class TransactionResponse
     public required TransactionType Type { get; set; } // "income" hoặc "expense"
     public DateTime TransactionDate { get; set; }
     public string? Note { get; set; }
+    public ForecastTreatment ForecastTreatment { get; set; } = ForecastTreatment.Normal;
 
-    public int? CategoryId { get; set; }
+    public int? UserCategoryId { get; set; }
     public string? CategoryName { get; set; }
     public string? CategoryIcon { get; set; }
     public string? CategoryColor { get; set; }

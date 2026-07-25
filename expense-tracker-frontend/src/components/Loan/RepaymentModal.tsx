@@ -1,10 +1,10 @@
 import { X } from "lucide-react";
-import { createPortal } from "react-dom";
 import { useTranslation } from "../../hook/useTranslation";
 import {
   RepaymentScheduleStatus,
   type RepaymentScheduleStatus as RepaymentScheduleStatusValue,
 } from "../../types/enum";
+import ModalPortal from "../Base/ModalPortal";
 
 export interface RepaymentScheduleRow {
   id?: number;
@@ -164,190 +164,191 @@ export const RepaymentModal = ({
 
   if (!isOpen) return null;
 
-  return createPortal(
-    <div className="fixed inset-0 z-[1000]">
-      <div
-        className="absolute inset-0 bg-[#263B2B]/75 backdrop-blur-xl"
-        onClick={onClose}
-      />
-
-      <div className="absolute inset-0 flex items-end md:items-center justify-center p-4">
+  return (
+    <ModalPortal>
+      <div className="absolute inset-0 z-[1000]">
         <div
-          className="relative w-full max-w-5xl p-2
-          bg-[#FFF9E8] dark:bg-[#263B2B]
-          shadow-[0_30px_90px_rgba(0,0,0,0.38)]
-          border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-          rounded-t-[2.5rem] md:rounded-[2rem]
-          max-h-[90vh] flex flex-col
-          animate-in slide-in-from-bottom-10 md:zoom-in-95 overflow-hidden"
-        >
-          <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/16 blur-3xl" />
+          className="absolute inset-0 bg-[#FFF9E8]/85 dark:bg-[#263B2B]/75 backdrop-blur-md h-full w-full"
+          onClick={onClose}
+        />
 
-          <div className="relative z-10 px-6 py-3 flex justify-between items-center border-b border-[#D6B56D]/35 dark:border-[#F4E7C5]/10">
-            <div>
-              <h2 className="text-lg md:text-xl font-black text-[#263B2B] dark:text-[#F4E7C5] uppercase">
-                {t.loan.scheduleTitle}
-              </h2>
+        <div className="absolute inset-0 flex items-end md:items-center justify-center p-4">
+          <div
+            className="relative w-full max-w-5xl p-2
+            bg-[#FFF9E8] dark:bg-[#263B2B]
+            shadow-[0_30px_90px_rgba(0,0,0,0.38)]
+            border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
+            rounded-t-[2.5rem] md:rounded-[2rem]
+            max-h-[90vh] flex flex-col
+            animate-in slide-in-from-bottom-10 md:zoom-in-95 overflow-hidden"
+          >
+            <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/16 blur-3xl" />
 
-              <p className="text-[10px] font-bold text-[#6F8F72] dark:text-[#D6B56D] mt-1">
-                Tổng {schedules.length} kỳ trả nợ
-              </p>
+            <div className="relative z-10 px-6 py-3 flex justify-between items-center border-b border-[#D6B56D]/35 dark:border-[#F4E7C5]/10">
+              <div>
+                <h2 className="text-lg md:text-xl font-black text-[#263B2B] dark:text-[#F4E7C5] uppercase">
+                  {t.loan.scheduleTitle}
+                </h2>
+
+                <p className="text-[10px] font-bold text-[#6F8F72] dark:text-[#D6B56D] mt-1">
+                  Tổng {schedules.length} kỳ trả nợ
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-2 rounded-xl
+                text-[#7A6F45] hover:text-[#FFF4D8]
+                hover:bg-[#C86B3C]
+                dark:text-[#F4E7C5] dark:hover:bg-[#C86B3C]
+                transition active:scale-95"
+              >
+                <X size={18} />
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-xl
-              text-[#7A6F45] hover:text-[#FFF4D8]
-              hover:bg-[#C86B3C]
-              dark:text-[#F4E7C5] dark:hover:bg-[#C86B3C]
-              transition active:scale-95"
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          <div className="relative z-10 flex-1 overflow-y-auto px-2 py-4 custom-scrollbar">
-            {schedules.length === 0 ? (
-              <div className="p-8 text-center text-sm font-bold text-[#7A6F45] dark:text-[#F4E7C5]/70">
-                Chưa có lịch trả nợ để hiển thị.
-              </div>
-            ) : (
-              <div className="min-w-[900px] space-y-3">
-                <div className="grid grid-cols-[54px_96px_1fr_1fr_1fr_1fr_1fr_130px] gap-2 px-4 text-[9px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
-                  <span>{t.loan.period}</span>
-                  <span className="text-right">Hạn trả</span>
-                  <span className="text-right">Dư nợ đầu kỳ</span>
-                  <span className="text-right">{t.loan.principal}</span>
-                  <span className="text-right">{t.loan.interest}</span>
-                  <span className="text-right">Tổng kỳ</span>
-                  <span className="text-right">Còn phải trả</span>
-                  <span className="text-right">Trạng thái</span>
+            <div className="relative z-10 flex-1 overflow-y-auto px-2 py-4 custom-scrollbar">
+              {schedules.length === 0 ? (
+                <div className="p-8 text-center text-sm font-bold text-[#7A6F45] dark:text-[#F4E7C5]/70">
+                  Chưa có lịch trả nợ để hiển thị.
                 </div>
+              ) : (
+                <div className="min-w-[900px] space-y-3">
+                  <div className="grid grid-cols-[54px_96px_1fr_1fr_1fr_1fr_1fr_130px] gap-2 px-4 text-[9px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
+                    <span>{t.loan.period}</span>
+                    <span className="text-right">Hạn trả</span>
+                    <span className="text-right">Dư nợ đầu kỳ</span>
+                    <span className="text-right">{t.loan.principal}</span>
+                    <span className="text-right">{t.loan.interest}</span>
+                    <span className="text-right">Tổng kỳ</span>
+                    <span className="text-right">Còn phải trả</span>
+                    <span className="text-right">Trạng thái</span>
+                  </div>
 
-                {schedules.map((row) => {
-                  const statusText = getScheduleStatusText(row);
-                  const statusClass = getScheduleStatusClass(row);
+                  {schedules.map((row) => {
+                    const statusText = getScheduleStatusText(row);
+                    const statusClass = getScheduleStatusClass(row);
 
-                  const openingPrincipal =
-                    row.openingPrincipalBalance ?? row.principalAmount;
+                    const openingPrincipal =
+                      row.openingPrincipalBalance ?? row.principalAmount;
 
-                  const unpaidAmount = getUnpaidAmount(row);
+                    const unpaidAmount = getUnpaidAmount(row);
 
-                  return (
-                    <div
-                      key={row.id || row.period}
-                      className="grid grid-cols-[54px_96px_1fr_1fr_1fr_1fr_1fr_130px] gap-2 items-center
-                      p-3 md:p-4
-                      bg-[#FFF4D8]/80 dark:bg-[#F4E7C5]/10
-                      text-[#263B2B] dark:text-[#F4E7C5]
-                      rounded-xl
-                      border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-                      hover:bg-[#F4E7C5]/80 dark:hover:bg-[#F4E7C5]/15
-                      transition-all"
-                    >
-                      <span
-                        className="w-7 h-7 flex items-center justify-center
-                        bg-[#263B2B] text-[#F4E7C5]
-                        dark:bg-[#F4E7C5] dark:text-[#263B2B]
-                        rounded-full text-[10px] font-black"
+                    return (
+                      <div
+                        key={row.id || row.period}
+                        className="grid grid-cols-[54px_96px_1fr_1fr_1fr_1fr_1fr_130px] gap-2 items-center
+                        p-3 md:p-4
+                        bg-[#FFF4D8]/80 dark:bg-[#F4E7C5]/10
+                        text-[#263B2B] dark:text-[#F4E7C5]
+                        rounded-xl
+                        border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
+                        hover:bg-[#F4E7C5]/80 dark:hover:bg-[#F4E7C5]/15
+                        transition-all"
                       >
-                        {row.period}
-                      </span>
+                        <span
+                          className="w-7 h-7 flex items-center justify-center
+                          bg-[#263B2B] text-[#F4E7C5]
+                          dark:bg-[#F4E7C5] dark:text-[#263B2B]
+                          rounded-full text-[10px] font-black"
+                        >
+                          {row.period}
+                        </span>
 
-                      <span className="text-right text-xs md:text-sm font-bold">
-                        {formatDate(row.dueDate)}
-                      </span>
+                        <span className="text-right text-xs md:text-sm font-bold">
+                          {formatDate(row.dueDate)}
+                        </span>
 
-                      <span className="text-right text-xs md:text-sm font-bold">
-                        {formatMoney(openingPrincipal)}
-                      </span>
+                        <span className="text-right text-xs md:text-sm font-bold">
+                          {formatMoney(openingPrincipal)}
+                        </span>
 
-                      <span className="text-right text-xs md:text-sm font-bold">
-                        {formatMoney(row.principalAmount)}
-                      </span>
+                        <span className="text-right text-xs md:text-sm font-bold">
+                          {formatMoney(row.principalAmount)}
+                        </span>
 
-                      <span className="text-right text-xs md:text-sm font-black text-[#C86B3C]">
-                        {formatMoney(row.interestAmount)}
-                      </span>
+                        <span className="text-right text-xs md:text-sm font-black text-[#C86B3C]">
+                          {formatMoney(row.interestAmount)}
+                        </span>
 
-                      <span className="text-right text-xs md:text-sm font-black">
-                        {formatMoney(row.totalAmount)}{" "}
-                        <small className="opacity-60">{currency}</small>
-                      </span>
+                        <span className="text-right text-xs md:text-sm font-black">
+                          {formatMoney(row.totalAmount)}{" "}
+                          <small className="opacity-60">{currency}</small>
+                        </span>
 
-                      <span className="text-right text-xs md:text-sm font-black text-[#9F4D2E] dark:text-[#D6B56D]">
-                        {formatMoney(unpaidAmount)}{" "}
-                        <small className="opacity-60">{currency}</small>
-                      </span>
+                        <span className="text-right text-xs md:text-sm font-black text-[#9F4D2E] dark:text-[#D6B56D]">
+                          {formatMoney(unpaidAmount)}{" "}
+                          <small className="opacity-60">{currency}</small>
+                        </span>
 
-                      <span
-                        className={`justify-self-end whitespace-nowrap px-2 py-1 rounded-full text-[9px] font-black ${statusClass}`}
-                      >
-                        {statusText}
-                      </span>
-                    </div>
-                  );
-                })}
+                        <span
+                          className={`justify-self-end whitespace-nowrap px-2 py-1 rounded-full text-[9px] font-black ${statusClass}`}
+                        >
+                          {statusText}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="relative z-10 p-3 bg-[#F4E7C5]/55 dark:bg-[#F4E7C5]/10 border-t border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 grid grid-cols-2 md:grid-cols-5 gap-3">
+              <div className="flex flex-col gap-1 p-4 bg-[#FFF9E8] dark:bg-[#263B2B]/80 border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 rounded-xl">
+                <p className="text-[9px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase">
+                  Tổng gốc
+                </p>
+
+                <p className="text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                  {formatMoney(totalPrincipal)}
+                </p>
               </div>
-            )}
-          </div>
 
-          <div className="relative z-10 p-3 bg-[#F4E7C5]/55 dark:bg-[#F4E7C5]/10 border-t border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 grid grid-cols-2 md:grid-cols-5 gap-3">
-            <div className="flex flex-col gap-1 p-4 bg-[#FFF9E8] dark:bg-[#263B2B]/80 border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 rounded-xl">
-              <p className="text-[9px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase">
-                Tổng gốc
-              </p>
+              <div className="flex flex-col gap-1 p-4 bg-[#FFF9E8] dark:bg-[#263B2B]/80 border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 rounded-xl">
+                <p className="text-[9px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase">
+                  Tổng lãi
+                </p>
 
-              <p className="text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                {formatMoney(totalPrincipal)}
-              </p>
-            </div>
+                <p className="text-base font-black text-[#C86B3C]">
+                  {formatMoney(totalInterest)}
+                </p>
+              </div>
 
-            <div className="flex flex-col gap-1 p-4 bg-[#FFF9E8] dark:bg-[#263B2B]/80 border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 rounded-xl">
-              <p className="text-[9px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase">
-                Tổng lãi
-              </p>
+              <div className="flex flex-col gap-1 p-4 bg-[#FFF9E8] dark:bg-[#263B2B]/80 border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 rounded-xl">
+                <p className="text-[9px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase">
+                  Phí/phạt
+                </p>
 
-              <p className="text-base font-black text-[#C86B3C]">
-                {formatMoney(totalInterest)}
-              </p>
-            </div>
+                <p className="text-base font-black text-[#9F4D2E] dark:text-[#D6B56D]">
+                  {formatMoney(totalFeePenalty)}
+                </p>
+              </div>
 
-            <div className="flex flex-col gap-1 p-4 bg-[#FFF9E8] dark:bg-[#263B2B]/80 border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 rounded-xl">
-              <p className="text-[9px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase">
-                Phí/phạt
-              </p>
+              <div className="flex flex-col gap-1 p-4 bg-[#FFF9E8] dark:bg-[#263B2B]/80 border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 rounded-xl">
+                <p className="text-[9px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase">
+                  Đã thanh toán
+                </p>
 
-              <p className="text-base font-black text-[#9F4D2E] dark:text-[#D6B56D]">
-                {formatMoney(totalFeePenalty)}
-              </p>
-            </div>
+                <p className="text-base font-black text-[#6F8F72]">
+                  {formatMoney(totalPaid)}
+                </p>
+              </div>
 
-            <div className="flex flex-col gap-1 p-4 bg-[#FFF9E8] dark:bg-[#263B2B]/80 border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 rounded-xl">
-              <p className="text-[9px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase">
-                Đã thanh toán
-              </p>
+              <div className="flex flex-col gap-1 p-4 bg-[#263B2B] dark:bg-[#F4E7C5] border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 rounded-xl">
+                <p className="text-[9px] font-black text-[#D6B56D] dark:text-[#9F4D2E] uppercase">
+                  Còn phải trả
+                </p>
 
-              <p className="text-base font-black text-[#6F8F72]">
-                {formatMoney(totalPaid)}
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-1 p-4 bg-[#263B2B] dark:bg-[#F4E7C5] border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 rounded-xl">
-              <p className="text-[9px] font-black text-[#D6B56D] dark:text-[#9F4D2E] uppercase">
-                Còn phải trả
-              </p>
-
-              <p className="text-base font-black text-[#F4E7C5] dark:text-[#263B2B]">
-                {formatMoney(totalUnpaid || totalPayable - totalPaid)}
-              </p>
+                <p className="text-base font-black text-[#F4E7C5] dark:text-[#263B2B]">
+                  {formatMoney(totalUnpaid || totalPayable - totalPaid)}
+                </p>
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </ModalPortal>
   );
 };

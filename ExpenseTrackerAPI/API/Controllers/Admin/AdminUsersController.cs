@@ -19,6 +19,22 @@ public class AdminUsersController : ControllerBase
     }
 
     /// <summary>
+    /// Lấy ID người dùng từ access token.
+    /// </summary>
+    private int GetUserId()
+    {
+        var claimValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (!int.TryParse(claimValue, out var userId) || userId <= 0)
+        {
+            throw new UnauthorizedAccessException(
+                "Không xác định được người dùng hiện tại.");
+        }
+
+        return userId;
+    }
+
+    /// <summary>
     /// Danh sách user
     /// </summary>
     /// <param name="query"></param>
@@ -100,7 +116,7 @@ public class AdminUsersController : ControllerBase
     {
         try
         {
-            await _adminUserService.UpdateUserRoleAsync(id, request.Role);
+            await _adminUserService.UpdateUserRoleAsync(id, request.Role, GetUserId());
             return NoContent();
         }
         catch (Exception ex)

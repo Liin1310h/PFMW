@@ -1,0 +1,45 @@
+from fastapi import (
+    APIRouter,
+    HTTPException,
+    status,
+)
+
+from app.schemas.forecast import (
+    ForecastRequest,
+    ForecastResponse,
+)
+from app.services.forecast_service import (
+    ForecastBusyError,
+    forecast_service,
+)
+
+
+router = APIRouter(
+    tags=["Forecast"],
+)
+
+
+@router.post(
+    "/forecast-7days",
+    response_model=ForecastResponse,
+    response_model_by_alias=True,
+)
+def forecast_7_days(
+    request: ForecastRequest,
+) -> ForecastResponse:
+    try:
+        return forecast_service.forecast(
+            request,
+        )
+
+    except ForecastBusyError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(error),
+        ) from error
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        ) from error

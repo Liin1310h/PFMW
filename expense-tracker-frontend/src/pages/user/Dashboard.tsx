@@ -1,20 +1,31 @@
-import { useState, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   getDashboard,
   getRecentTransactions,
 } from "../../services/dashboardService";
 import { getCategoriesChart, getChart } from "../../services/analyticsService";
+import {
+  ForecastRiskLevel,
+  SpendingPriority,
+  getForecastOverview,
+  type ForecastOverview,
+  type ForecastRecommendation,
+  type PlannedExpense,
+} from "../../services/forecastService";
 import { useNavigate } from "react-router-dom";
 import { useSettings } from "../../context/SettingsContext";
 import Layout from "../Layout";
 import StatCard from "../../components/Base/StatCard";
 import {
+  AlertTriangle,
   ArrowRight,
-  CalendarDays,
-  Clock3,
-  PiggyBank,
-  Plus,
+  CalendarClock,
+  CheckCircle2,
+  Gauge,
+  Lightbulb,
   Receipt,
+  RefreshCw,
+  ShieldAlert,
   Tags,
   TrendingDown,
   TrendingUp,
@@ -33,7 +44,7 @@ import {
   Legend,
   ArcElement,
 } from "chart.js";
-import { Line, Doughnut } from "react-chartjs-2";
+import { Doughnut, Line } from "react-chartjs-2";
 import { useTranslation } from "../../hook/useTranslation";
 import LayoutSkeleton from "../LayoutSkeleton";
 import { formatMoney } from "../../utils/formatMoney";
@@ -42,6 +53,7 @@ import {
   TransactionType,
   type TransactionType as TransactionTypeValue,
 } from "../../types/enum";
+
 ChartJS.register(
   CategoryScale,
   LinearScale,
@@ -67,7 +79,63 @@ type RecentTransaction = {
   transactionDate?: string;
 };
 
+type BalanceChartDto = {
+  labels: string[];
+  balances: number[];
+  currency: string;
+};
+
+type CategoryChartDto = {
+  labels: string[];
+  values: number[];
+};
+
+type CategorySnapshot = {
+  label: string;
+  value: number;
+  color: string;
+  percent: number;
+};
+
 const rangeOptions = ["week", "month"] as const;
+
+const retroPalette = [
+  "#C86B3C",
+  "#6F8F72",
+  "#D6B56D",
+  "#5F8A8B",
+  "#9F4D2E",
+  "#BFA66A",
+  "#7A6F45",
+  "#E7C87D",
+];
+
+const formatDate = (value?: string) => {
+  if (!value) return "";
+
+  const date = new Date(`${value}T00:00:00`);
+
+  if (Number.isNaN(date.getTime())) return value;
+
+  return date.toLocaleDateString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+  });
+};
+
+const formatFullDate = (value?: string) => {
+  if (!value) return "";
+
+  const date = new Date(`${value}T00:00:00`);
+
+  if (Number.isNaN(date.getTime())) return value;
+
+  return date.toLocaleDateString("vi-VN", {
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+  });
+};
 
 export default function Dashboard() {
   const { t } = useTranslation();
@@ -77,17 +145,25 @@ export default function Dashboard() {
   const [timeLineRange, setTimeLineRange] = useState<"week" | "month">("week");
   const [categoryRange, setCategoryRange] = useState<"week" | "month">("week");
 
-  const [chartData, setChartData] = useState<any>(null);
-  const [categoryChart, setCategoryChart] = useState<any>(null);
+  const [chartData, setChartData] = useState<BalanceChartDto | null>(null);
+  const [categoryChart, setCategoryChart] = useState<CategoryChartDto | null>(
+    null,
+  );
   const [dashboardData, setDashboardData] = useState<any>(null);
   const [recentTransactions, setRecentTransactions] = useState<
     RecentTransaction[]
   >([]);
+
+  const [forecastData, setForecastData] = useState<ForecastOverview | null>(
+    null,
+  );
+  const [forecastLoading, setForecastLoading] = useState(false);
+  const [forecastError, setForecastError] = useState<string | null>(null);
+
   const [pageLoading, setPageLoading] = useState(true);
-  const [cashflowLoading, setCashflowLoading] = useState(false);
+  const [balanceChartLoading, setBalanceChartLoading] = useState(false);
   const [categoryLoading, setCategoryLoading] = useState(false);
 
-  // CHỉ load page khi currency đổi
   useEffect(() => {
     if (!currency) return;
 
@@ -102,56 +178,83 @@ export default function Dashboard() {
 
         setDashboardData(dashboard);
         setRecentTransactions(recent || []);
-      } catch (err) {
-        console.error("Dashboard load error:", err);
+      } catch (error) {
+        console.error("Dashboard load error:", error);
       } finally {
         setPageLoading(false);
       }
     };
 
-    fetchBaseData();
+    void fetchBaseData();
   }, [currency]);
 
-  // Chỉ load cashflow chart
+  const fetchForecast = useCallback(async () => {
+    if (!currency) return;
+
+    try {
+      setForecastLoading(true);
+      setForecastError(null);
+
+      const forecast = await getForecastOverview(currency, {
+        historyDays: 90,
+        forecastDays: 7,
+        categoryLookbackDays: 28,
+        safetyBufferPercent: 10,
+        includeTodayInTraining: false,
+      });
+
+      setForecastData(forecast);
+    } catch (error) {
+      console.error("Forecast load error:", error);
+      setForecastData(null);
+      setForecastError(
+        "Không thể tải dự báo lúc này. Hãy kiểm tra ML service và thử lại.",
+      );
+    } finally {
+      setForecastLoading(false);
+    }
+  }, [currency]);
+
+  useEffect(() => {
+    void fetchForecast();
+  }, [fetchForecast]);
+
   useEffect(() => {
     if (!currency) return;
 
-    const fetchCashflowChart = async () => {
+    const fetchBalanceChart = async () => {
       try {
-        setCashflowLoading(true);
-
+        setBalanceChartLoading(true);
         const chart = await getChart(currency, timeLineRange);
-
         setChartData(chart);
-      } catch (err) {
-        console.error("Cashflow chart load error:", err);
+      } catch (error) {
+        console.error("Balance chart load error:", error);
+        setChartData(null);
       } finally {
-        setCashflowLoading(false);
+        setBalanceChartLoading(false);
       }
     };
 
-    fetchCashflowChart();
+    void fetchBalanceChart();
   }, [currency, timeLineRange]);
 
-  // Chỉ load category chart
   useEffect(() => {
     if (!currency) return;
 
     const fetchCategoryChart = async () => {
       try {
         setCategoryLoading(true);
-
         const category = await getCategoriesChart(currency, categoryRange);
-
         setCategoryChart(category);
-      } catch (err) {
-        console.error("Category chart load error:", err);
+      } catch (error) {
+        console.error("Category chart load error:", error);
+        setCategoryChart(null);
       } finally {
         setCategoryLoading(false);
       }
     };
 
-    fetchCategoryChart();
+    void fetchCategoryChart();
   }, [currency, categoryRange]);
 
   const balance = Number(dashboardData?.balance || 0);
@@ -159,37 +262,18 @@ export default function Dashboard() {
   const totalExpense = Number(dashboardData?.totalExpense || 0);
   const transactionCount = Number(dashboardData?.transactionCount || 0);
 
-  const netBalance = totalIncome - totalExpense;
-
-  const savingRate = useMemo(() => {
-    if (totalIncome <= 0) return 0;
-    return Math.round((netBalance / totalIncome) * 100);
-  }, [totalIncome, netBalance]);
-
-  const expenseRatio = useMemo(() => {
-    if (totalIncome <= 0) return 0;
-    return Math.round((totalExpense / totalIncome) * 100);
-  }, [totalIncome, totalExpense]);
+  const generateColors = (count: number) =>
+    Array.from(
+      { length: count },
+      (_, index) => retroPalette[index % retroPalette.length],
+    );
 
   const dynamicLineData = {
-    labels: chartData?.labels || [],
+    labels: chartData?.labels ?? [],
     datasets: [
       {
-        label: t.common.expense,
-        data: chartData?.expenses || [],
-        borderColor: "#C86B3C",
-        backgroundColor: "rgba(200,107,60,0.14)",
-        fill: true,
-        tension: 0.42,
-        pointBackgroundColor: "#C86B3C",
-        pointBorderColor: "#FFF4D8",
-        pointBorderWidth: 2,
-        pointRadius: 3,
-        pointHoverRadius: 6,
-      },
-      {
-        label: t.common.income,
-        data: chartData?.incomes || [],
+        label: "Số dư còn lại",
+        data: chartData?.balances ?? [],
         borderColor: "#6F8F72",
         backgroundColor: "rgba(111,143,114,0.14)",
         fill: true,
@@ -199,26 +283,9 @@ export default function Dashboard() {
         pointBorderWidth: 2,
         pointRadius: 3,
         pointHoverRadius: 6,
+        borderWidth: 3,
       },
     ],
-  };
-
-  const generateColors = (count: number) => {
-    const retroPalette = [
-      "#C86B3C",
-      "#6F8F72",
-      "#D6B56D",
-      "#5F8A8B",
-      "#9F4D2E",
-      "#BFA66A",
-      "#7A6F45",
-      "#E7C87D",
-    ];
-
-    return Array.from(
-      { length: count },
-      (_, i) => retroPalette[i % retroPalette.length],
-    );
   };
 
   const doughnutData = {
@@ -235,37 +302,193 @@ export default function Dashboard() {
     ],
   };
 
-  const topCategories = useMemo(() => {
+  const topCategories = useMemo<CategorySnapshot[]>(() => {
     const labels = categoryChart?.labels || [];
     const values = categoryChart?.values || [];
     const colors = generateColors(labels.length);
-    const total = values.reduce((sum: number, val: number) => sum + val, 0);
+    const total = values.reduce((sum, value) => sum + Number(value || 0), 0);
 
     return labels
-      .map((label: string, index: number) => ({
-        label,
-        value: Number(values[index] || 0),
-        color: colors[index],
-        percent:
-          total > 0
-            ? Math.round((Number(values[index] || 0) / total) * 100)
-            : 0,
-      }))
-      .sort((a: any, b: any) => b.value - a.value)
+      .map((label, index) => {
+        const value = Number(values[index] || 0);
+
+        return {
+          label,
+          value,
+          color: colors[index],
+          percent: total > 0 ? Math.round((value / total) * 100) : 0,
+        };
+      })
+      .sort((first, second) => second.value - first.value)
       .slice(0, 5);
   }, [categoryChart]);
 
+  const forecastCurrency = forecastData?.currency || currency;
+
+  const forecastTotal = useMemo(
+    () =>
+      forecastData?.dailyForecasts.reduce(
+        (sum, item) => sum + Number(item.totalAmount || 0),
+        0,
+      ) ?? 0,
+    [forecastData],
+  );
+
+  const forecastLowerTotal = useMemo(
+    () =>
+      forecastData?.dailyForecasts.reduce(
+        (sum, item) => sum + Number(item.totalLowerAmount || 0),
+        0,
+      ) ?? 0,
+    [forecastData],
+  );
+
+  const forecastUpperTotal = useMemo(
+    () =>
+      forecastData?.dailyForecasts.reduce(
+        (sum, item) => sum + Number(item.totalUpperAmount || 0),
+        0,
+      ) ?? 0,
+    [forecastData],
+  );
+
+  const forecastLineData = useMemo(
+    () => ({
+      labels:
+        forecastData?.dailyForecasts.map((item) => formatDate(item.date)) ?? [],
+      datasets: [
+        {
+          label: "Dự báo",
+          data:
+            forecastData?.dailyForecasts.map((item) => item.totalAmount) ?? [],
+          borderColor: "#C86B3C",
+          backgroundColor: "rgba(200,107,60,0.14)",
+          pointBackgroundColor: "#C86B3C",
+          pointBorderColor: "#FFF4D8",
+          pointBorderWidth: 2,
+          pointRadius: 3,
+          pointHoverRadius: 6,
+          borderWidth: 3,
+          tension: 0.38,
+          fill: true,
+        },
+        {
+          label: "Kịch bản cao",
+          data:
+            forecastData?.dailyForecasts.map((item) => item.totalUpperAmount) ??
+            [],
+          borderColor: "#D6B56D",
+          backgroundColor: "transparent",
+          pointRadius: 0,
+          borderWidth: 1.5,
+          borderDash: [6, 6],
+          tension: 0.35,
+        },
+        {
+          label: "Kịch bản thấp",
+          data:
+            forecastData?.dailyForecasts.map((item) => item.totalLowerAmount) ??
+            [],
+          borderColor: "#6F8F72",
+          backgroundColor: "transparent",
+          pointRadius: 0,
+          borderWidth: 1.5,
+          borderDash: [6, 6],
+          tension: 0.35,
+        },
+      ],
+    }),
+    [forecastData],
+  );
+
+  const getRiskMeta = (riskLevel?: ForecastRiskLevel) => {
+    switch (riskLevel) {
+      case ForecastRiskLevel.Critical:
+        return {
+          label: "Rủi ro cao",
+          Icon: ShieldAlert,
+          badge:
+            "bg-[#C86B3C]/18 text-[#9F4D2E] dark:text-[#F2A27B] border-[#C86B3C]/35",
+          panel:
+            "bg-[#3F2B24] dark:bg-[#3F2B24] border-[#C86B3C]/50 text-[#FFF4D8]",
+          accent: "text-[#F2A27B]",
+        };
+
+      case ForecastRiskLevel.Warning:
+        return {
+          label: "Cần theo dõi",
+          Icon: AlertTriangle,
+          badge:
+            "bg-[#D6B56D]/22 text-[#8B6923] dark:text-[#E7C87D] border-[#D6B56D]/45",
+          panel:
+            "bg-[#263B2B] dark:bg-[#263B2B] border-[#D6B56D]/45 text-[#F4E7C5]",
+          accent: "text-[#D6B56D]",
+        };
+
+      default:
+        return {
+          label: "An toàn",
+          Icon: CheckCircle2,
+          badge:
+            "bg-[#6F8F72]/16 text-[#4F7053] dark:text-[#9BC29F] border-[#6F8F72]/35",
+          panel:
+            "bg-[#263B2B] dark:bg-[#263B2B] border-[#6F8F72]/45 text-[#F4E7C5]",
+          accent: "text-[#9BC29F]",
+        };
+    }
+  };
+
+  const riskMeta = getRiskMeta(forecastData?.riskLevel);
+
+  const sortedRecommendations = useMemo(
+    () =>
+      [...(forecastData?.recommendations ?? [])].sort(
+        (first, second) =>
+          second.recommendedReductionAmount - first.recommendedReductionAmount,
+      ),
+    [forecastData],
+  );
+
+  const plannedExpenses = useMemo(
+    () =>
+      [...(forecastData?.plannedExpenses ?? [])].sort((first, second) =>
+        first.date.localeCompare(second.date),
+      ),
+    [forecastData],
+  );
+
+  const getPriorityLabel = (priority: SpendingPriority) => {
+    switch (priority) {
+      case SpendingPriority.Discretionary:
+        return "Có thể cắt giảm";
+      case SpendingPriority.Flexible:
+        return "Linh hoạt";
+      case SpendingPriority.Essential:
+        return "Thiết yếu";
+      case SpendingPriority.Mandatory:
+        return "Bắt buộc";
+      default:
+        return "Chưa xác định";
+    }
+  };
+
   const getAmountPrefix = (type: TransactionTypeValue) => {
-    if (type === TransactionType.Income || type === TransactionType.Borrow)
+    if (type === TransactionType.Income || type === TransactionType.Borrow) {
       return "+";
+    }
+
     if (type === TransactionType.Transfer) return "";
+
     return "-";
   };
 
   const getAmountColor = (type: TransactionTypeValue) => {
-    if (type === TransactionType.Income || type === TransactionType.Borrow)
+    if (type === TransactionType.Income || type === TransactionType.Borrow) {
       return "text-[#6F8F72]";
+    }
+
     if (type === TransactionType.Transfer) return "text-[#5F8A8B]";
+
     return "text-[#C86B3C]";
   };
 
@@ -274,6 +497,7 @@ export default function Dashboard() {
     if (item.type === TransactionType.Borrow) return "HandCoins";
     if (item.type === TransactionType.Lend) return "HandHeart";
     if (item.type === TransactionType.Income) return "TrendingUp";
+
     return item.categoryIcon || "Tag";
   };
 
@@ -296,11 +520,13 @@ export default function Dashboard() {
 
   const getTransactionTitle = (item: RecentTransaction) => {
     if (item.note && item.note.trim() && item.note !== "0") return item.note;
+
     return item.categoryName || item.type;
   };
 
   const getRangeLabel = (range: "week" | "month") => {
     if (range === "week") return t.dashboard.week || "Week";
+
     return t.dashboard.month || "Month";
   };
 
@@ -328,7 +554,7 @@ export default function Dashboard() {
       <div className="relative h-full w-full overflow-y-auto overflow-x-hidden pb-2 pr-1 scroll-smooth">
         <div className="space-y-5">
           {/* Stat cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
             <StatCard
               title={t.dashboard.balance}
               value={formatMoney(balance, currency)}
@@ -363,163 +589,451 @@ export default function Dashboard() {
             />
           </div>
 
-          {/* Quick overview */}
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_.55fr] gap-4">
-            {/* Financial health */}
-            <section
-              className="relative overflow-hidden rounded-[2rem]
-              bg-[#263B2B] dark:bg-[#F4E7C5]
-              text-[#F4E7C5] dark:text-[#263B2B]
-              border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              shadow-[0_24px_70px_rgba(38,59,43,0.22)]
-              p-5 sm:p-6"
-            >
-              <div className="pointer-events-none absolute -top-24 -right-16 h-72 w-72 rounded-full bg-[#D6B56D]/20 blur-3xl" />
-              <div className="pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-[#C86B3C]/18 blur-3xl" />
+          {/* Forecast overview */}
+          <section
+            className={`relative overflow-hidden rounded-[2rem] border p-5 shadow-[0_24px_70px_rgba(38,59,43,0.18)] sm:p-6 ${riskMeta.panel}`}
+          >
+            <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-[#D6B56D]/16 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-28 -left-20 h-72 w-72 rounded-full bg-[#C86B3C]/14 blur-3xl" />
 
-              <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
-                <div>
-                  <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#D6B56D] dark:text-[#9F4D2E]">
-                    Financial health
-                  </p>
-
-                  <h2 className="mt-2 text-3xl font-black tracking-tight">
-                    {netBalance >= 0 ? "+" : ""}
-                    {formatMoney(netBalance, currency)}
-                  </h2>
-
-                  <p className="mt-2 text-sm font-semibold text-[#F4E7C5]/75 dark:text-[#263B2B]/65">
-                    Net balance this period. Saving rate: {savingRate}%.
-                  </p>
+            {forecastLoading ? (
+              <div className="relative z-10 grid min-h-[360px] grid-cols-1 gap-5 xl:grid-cols-[.72fr_1.28fr]">
+                <div className="space-y-4">
+                  <div className="h-7 w-44 animate-pulse rounded-xl bg-[#FFF4D8]/12" />
+                  <div className="h-12 w-64 animate-pulse rounded-2xl bg-[#FFF4D8]/12" />
+                  <div className="h-5 w-full max-w-md animate-pulse rounded-xl bg-[#FFF4D8]/10" />
+                  <div className="grid grid-cols-2 gap-3 pt-4">
+                    <div className="h-24 animate-pulse rounded-2xl bg-[#FFF4D8]/10" />
+                    <div className="h-24 animate-pulse rounded-2xl bg-[#FFF4D8]/10" />
+                  </div>
                 </div>
 
-                <div className="w-full md:max-w-xs">
-                  <div className="rounded-[1.5rem] bg-[#FFF4D8]/10 dark:bg-[#263B2B]/10 border border-[#FFF4D8]/10 dark:border-[#263B2B]/10 p-4">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[10px] uppercase tracking-widest font-black text-[#D6B56D] dark:text-[#9F4D2E]">
-                        Expense / Income
+                <div className="min-h-[300px] animate-pulse rounded-[1.5rem] bg-[#FFF4D8]/10" />
+              </div>
+            ) : forecastError || !forecastData ? (
+              <div className="relative z-10 flex min-h-[280px] flex-col items-center justify-center text-center">
+                <ShieldAlert size={38} className="text-[#F2A27B]" />
+
+                <h2 className="mt-4 text-xl font-black">
+                  Chưa tải được dự báo
+                </h2>
+
+                <p className="mt-2 max-w-lg text-sm font-semibold text-[#F4E7C5]/70">
+                  {forecastError ||
+                    "Dữ liệu dự báo hiện chưa sẵn sàng. Hãy thử lại sau."}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => void fetchForecast()}
+                  className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-[#FFF4D8] px-4 py-2.5 text-xs font-black text-[#263B2B] transition-transform active:scale-[0.98]"
+                >
+                  <RefreshCw size={15} />
+                  Thử lại
+                </button>
+              </div>
+            ) : (
+              <div className="relative z-10 grid grid-cols-1 gap-6 xl:grid-cols-[.72fr_1.28fr]">
+                <div className="flex flex-col justify-between">
+                  <div>
+                    {/* <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.18em] ${riskMeta.badge}`}
+                      >
+                        <riskMeta.Icon size={14} />
+                        {riskMeta.label}
                       </span>
 
-                      <span className="text-[10px] uppercase tracking-widest font-black">
-                        {expenseRatio}%
+                      <span className="inline-flex items-center gap-2 rounded-full border border-[#FFF4D8]/15 bg-[#FFF4D8]/8 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.16em] text-[#F4E7C5]/75">
+                        <BrainCircuit size={14} />
+                        {forecastData.model.modelUsed}
                       </span>
-                    </div>
+                    </div> */}
 
-                    <div className="h-3 rounded-full bg-[#FFF4D8]/15 dark:bg-[#263B2B]/15 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          expenseRatio >= 90
-                            ? "bg-[#C86B3C]"
-                            : expenseRatio >= 70
-                              ? "bg-[#D6B56D]"
-                              : "bg-[#6F8F72]"
-                        }`}
-                        style={{ width: `${Math.min(expenseRatio, 100)}%` }}
-                      />
-                    </div>
+                    <p
+                      className={`mt-5 text-[10px] font-black uppercase tracking-[0.24em] ${riskMeta.accent}`}
+                    >
+                      Dự báo chi tiêu 7 ngày tới
+                    </p>
 
-                    <p className="mt-3 text-xs font-semibold text-[#F4E7C5]/70 dark:text-[#263B2B]/65">
-                      {expenseRatio >= 90
-                        ? "Chi tiêu đang rất sát thu nhập, nên kiểm soát lại."
-                        : expenseRatio >= 70
-                          ? "Chi tiêu hơi cao, nên theo dõi các khoản lớn."
-                          : "Tình hình tài chính đang khá ổn định."}
+                    <h2 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">
+                      {formatMoney(forecastTotal, forecastCurrency)}
+                    </h2>
+
+                    <p className="mt-2 text-sm font-semibold text-[#F4E7C5]/72">
+                      Khoảng dự kiến{" "}
+                      {formatMoney(forecastLowerTotal, forecastCurrency)} –{" "}
+                      {formatMoney(forecastUpperTotal, forecastCurrency)}
+                    </p>
+
+                    <p className="mt-5 max-w-xl text-sm font-semibold leading-6 text-[#F4E7C5]/78">
+                      {forecastData.riskSummary}
                     </p>
                   </div>
+
+                  <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="rounded-[1.4rem] border border-[#FFF4D8]/12 bg-[#FFF4D8]/8 p-4">
+                      <div className="flex items-center gap-2 text-[#D6B56D]">
+                        <Gauge size={17} />
+                        <p className="text-[10px] font-black uppercase tracking-widest">
+                          Số dư sau dự báo
+                        </p>
+                      </div>
+
+                      <p className="mt-2 text-xl font-black">
+                        {formatMoney(
+                          forecastData.balance.projectedBalance,
+                          forecastCurrency,
+                        )}
+                      </p>
+
+                      <p className="mt-1 text-xs font-semibold text-[#F4E7C5]/58">
+                        Kịch bản cao còn{" "}
+                        {formatMoney(
+                          forecastData.balance.projectedWorstCaseBalance,
+                          forecastCurrency,
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="rounded-[1.4rem] border border-[#FFF4D8]/12 bg-[#FFF4D8]/8 p-4">
+                      <div className="flex items-center gap-2 text-[#9BC29F]">
+                        <CalendarClock size={17} />
+                        <p className="text-[10px] font-black uppercase tracking-widest">
+                          Khoản đã biết
+                        </p>
+                      </div>
+
+                      <p className="mt-2 text-xl font-black">
+                        {formatMoney(
+                          forecastData.balance.knownPlannedAmount,
+                          forecastCurrency,
+                        )}
+                      </p>
+
+                      <p className="mt-1 text-xs font-semibold text-[#F4E7C5]/58">
+                        {plannedExpenses.length} khoản định kỳ sắp tới
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="min-h-[320px] rounded-[1.6rem] border border-[#FFF4D8]/12 bg-[#FFF9E8]/95 p-4 dark:bg-[#FFF9E8]/95">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#6F8F72]">
+                        Xu hướng dự báo
+                      </p>
+                      <h3 className="mt-1 text-base font-black text-[#263B2B]">
+                        Chi tiêu từng ngày
+                      </h3>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void fetchForecast()}
+                      disabled={forecastLoading}
+                      className="inline-flex items-center gap-2 rounded-xl border border-[#D6B56D]/35 bg-[#F4E7C5]/70 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-[#7A6F45] transition-colors hover:bg-[#F4E7C5] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <RefreshCw size={13} />
+                      Làm mới
+                    </button>
+                  </div>
+
+                  <div className="h-[255px]">
+                    <Line
+                      data={forecastLineData}
+                      options={{
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: {
+                          mode: "index",
+                          intersect: false,
+                        },
+                        plugins: {
+                          legend: {
+                            display: true,
+                            position: "bottom",
+                            labels: {
+                              color: "#7A6F45",
+                              usePointStyle: true,
+                              boxWidth: 7,
+                              font: {
+                                size: 10,
+                                weight: "bold",
+                              },
+                            },
+                          },
+                          tooltip: {
+                            backgroundColor: "#263B2B",
+                            titleColor: "#F4E7C5",
+                            bodyColor: "#FFF4D8",
+                            borderColor: "#D6B56D",
+                            borderWidth: 1,
+                            padding: 12,
+                            cornerRadius: 14,
+                            callbacks: {
+                              label: (context) =>
+                                `${context.dataset.label}: ${formatMoney(
+                                  Number(context.parsed.y || 0),
+                                  forecastCurrency,
+                                )}`,
+                            },
+                          },
+                        },
+                        scales: {
+                          x: {
+                            grid: { display: false },
+                            border: { display: false },
+                            ticks: {
+                              color: "#7A6F45",
+                              font: { size: 10, weight: "bold" },
+                            },
+                          },
+                          y: {
+                            beginAtZero: true,
+                            grid: { color: "rgba(111,143,114,0.12)" },
+                            border: { display: false },
+                            ticks: {
+                              color: "#7A6F45",
+                              font: { size: 10, weight: "bold" },
+                              callback: (value) => {
+                                const numericValue = Number(value);
+
+                                if (Math.abs(numericValue) >= 1_000_000) {
+                                  return `${(numericValue / 1_000_000).toFixed(
+                                    1,
+                                  )}M`;
+                                }
+
+                                if (Math.abs(numericValue) >= 1_000) {
+                                  return `${(numericValue / 1_000).toFixed(
+                                    0,
+                                  )}K`;
+                                }
+
+                                return numericValue.toLocaleString("vi-VN");
+                              },
+                            },
+                          },
+                        },
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
+            )}
+          </section>
+
+          {/* Recommendations and planned expenses */}
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.15fr_.85fr]">
+            <section className="relative overflow-hidden rounded-[2rem] border border-[#D6B56D]/40 bg-[#FFF9E8]/90 shadow-[0_18px_45px_rgba(38,59,43,0.08)] dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]/70">
+              <div className="flex items-center justify-between gap-3 border-b border-[#D6B56D]/35 px-5 py-4 dark:border-[#F4E7C5]/10">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#D6B56D]/20 text-[#9F7A2F] dark:text-[#D6B56D]">
+                    <Lightbulb size={19} />
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#6F8F72] dark:text-[#D6B56D]">
+                      Gợi ý từ hệ thống
+                    </p>
+                    <h3 className="mt-0.5 text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                      Khuyến nghị điều chỉnh
+                    </h3>
+                  </div>
+                </div>
+
+                {forecastData && forecastData.requiredReductionAmount > 0 && (
+                  <div className="text-right">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-[#7A6F45] dark:text-[#F4E7C5]/55">
+                      Nên giảm
+                    </p>
+                    <p className="text-sm font-black text-[#C86B3C]">
+                      {formatMoney(
+                        forecastData.recommendedReductionAmount,
+                        forecastCurrency,
+                      )}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {forecastLoading ? (
+                <div className="space-y-3 p-5">
+                  {[1, 2].map((item) => (
+                    <div
+                      key={item}
+                      className="h-24 animate-pulse rounded-2xl bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10"
+                    />
+                  ))}
+                </div>
+              ) : sortedRecommendations.length > 0 ? (
+                <div className="divide-y divide-[#D6B56D]/25 dark:divide-[#F4E7C5]/10">
+                  {sortedRecommendations.map((item: ForecastRecommendation) => (
+                    <div
+                      key={item.categoryId}
+                      className="px-5 py-4 transition-colors hover:bg-[#F4E7C5]/45 dark:hover:bg-[#F4E7C5]/8"
+                    >
+                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                              {item.categoryName}
+                            </p>
+
+                            <span className="rounded-full bg-[#C86B3C]/12 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-[#C86B3C]">
+                              {getPriorityLabel(item.spendingPriority)}
+                            </span>
+                          </div>
+
+                          <p className="mt-1 text-xs font-semibold leading-5 text-[#7A6F45] dark:text-[#F4E7C5]/60">
+                            {item.reason}
+                          </p>
+                        </div>
+
+                        <div className="shrink-0 text-left sm:text-right">
+                          <p className="text-base font-black text-[#C86B3C]">
+                            {formatMoney(
+                              item.recommendedReductionAmount,
+                              forecastCurrency,
+                            )}
+                          </p>
+
+                          <p className="text-[10px] font-black uppercase tracking-wider text-[#7A6F45] dark:text-[#F4E7C5]/50">
+                            Giảm {item.recommendedReductionPercent}%
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#F4E7C5] dark:bg-[#F4E7C5]/10">
+                        <div
+                          className="h-full rounded-full bg-[#C86B3C]"
+                          style={{
+                            width: `${Math.min(
+                              Math.max(item.recommendedReductionPercent, 0),
+                              100,
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex min-h-[210px] flex-col items-center justify-center p-8 text-center">
+                  <CheckCircle2 size={32} className="text-[#6F8F72]" />
+
+                  <p className="mt-3 text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                    Chưa cần điều chỉnh chi tiêu
+                  </p>
+
+                  <p className="mt-1 max-w-md text-xs font-semibold leading-5 text-[#7A6F45] dark:text-[#F4E7C5]/60">
+                    Ngân sách và số dư dự kiến vẫn nằm trong vùng an toàn.
+                  </p>
+                </div>
+              )}
             </section>
 
-            {/* Quick actions */}
-            <section
-              className="relative overflow-hidden rounded-[2rem]
-              bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-              border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              shadow-[0_18px_45px_rgba(38,59,43,0.08)]
-              p-5"
-            >
-              <div className="pointer-events-none absolute -top-16 -right-12 h-44 w-44 rounded-full bg-[#D6B56D]/14 blur-3xl" />
+            <section className="relative overflow-hidden rounded-[2rem] border border-[#D6B56D]/40 bg-[#FFF9E8]/90 shadow-[0_18px_45px_rgba(38,59,43,0.08)] dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]/70">
+              <div className="flex items-center gap-3 border-b border-[#D6B56D]/35 px-5 py-4 dark:border-[#F4E7C5]/10">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#5F8A8B]/14 text-[#5F8A8B]">
+                  <CalendarClock size={19} />
+                </div>
 
-              <p className="relative z-10 text-[10px] font-black uppercase tracking-[0.22em] text-[#6F8F72] dark:text-[#D6B56D]">
-                Quick actions
-              </p>
-
-              <div className="relative z-10 mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
-                <button
-                  onClick={() => navigate("/addExpense")}
-                  className="group flex items-center justify-between gap-3 rounded-2xl
-                  bg-[#C86B3C] hover:bg-[#9F4D2E]
-                  text-[#FFF4D8]
-                  p-4 transition-all active:scale-[0.98]
-                  shadow-[0_14px_32px_rgba(200,107,60,0.22)]"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-[#FFF4D8]/15 flex items-center justify-center">
-                      <Plus size={20} />
-                    </div>
-
-                    <div className="text-left">
-                      <p className="text-sm font-black">Ghi chép mới</p>
-                      <p className="text-xs font-semibold text-[#FFF4D8]/75">
-                        Thêm giao dịch nhanh
-                      </p>
-                    </div>
-                  </div>
-
-                  <ArrowRight size={18} />
-                </button>
-
-                <button
-                  onClick={() => navigate("/history")}
-                  className="group flex items-center justify-between gap-3 rounded-2xl
-                  bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10
-                  border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-                  text-[#263B2B] dark:text-[#F4E7C5]
-                  p-4 transition-all active:scale-[0.98]
-                  hover:bg-[#F4E7C5]"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-[#6F8F72]/15 text-[#6F8F72] flex items-center justify-center">
-                      <Clock3 size={20} />
-                    </div>
-
-                    <div className="text-left">
-                      <p className="text-sm font-black">Lịch sử giao dịch</p>
-                      <p className="text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/60">
-                        Kiểm tra các khoản gần đây
-                      </p>
-                    </div>
-                  </div>
-
-                  <ArrowRight size={18} />
-                </button>
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#6F8F72] dark:text-[#D6B56D]">
+                    7 ngày tới
+                  </p>
+                  <h3 className="mt-0.5 text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                    Khoản chi định kỳ
+                  </h3>
+                </div>
               </div>
+
+              {forecastLoading ? (
+                <div className="space-y-3 p-5">
+                  {[1, 2].map((item) => (
+                    <div
+                      key={item}
+                      className="h-20 animate-pulse rounded-2xl bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10"
+                    />
+                  ))}
+                </div>
+              ) : plannedExpenses.length > 0 ? (
+                <div className="divide-y divide-[#D6B56D]/25 dark:divide-[#F4E7C5]/10">
+                  {plannedExpenses.map((item: PlannedExpense) => (
+                    <div
+                      key={`${item.recurringTransactionId}-${item.date}`}
+                      className="flex items-center justify-between gap-4 px-5 py-4"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-2xl bg-[#F4E7C5]/80 text-[#263B2B] dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]">
+                          <span className="text-[9px] font-black uppercase text-[#C86B3C]">
+                            {formatFullDate(item.date).split(",")[0]}
+                          </span>
+                          <span className="text-xs font-black">
+                            {formatDate(item.date)}
+                          </span>
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                            {item.name}
+                          </p>
+
+                          <p className="truncate text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/58">
+                            {item.categoryName} • {item.accountName}
+                          </p>
+                        </div>
+                      </div>
+
+                      <p className="shrink-0 text-sm font-black text-[#C86B3C]">
+                        {formatMoney(
+                          item.amount,
+                          item.currency || forecastCurrency,
+                        )}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex min-h-[210px] flex-col items-center justify-center p-8 text-center">
+                  <CalendarClock size={30} className="text-[#5F8A8B]" />
+
+                  <p className="mt-3 text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                    Không có khoản định kỳ sắp tới
+                  </p>
+
+                  <p className="mt-1 text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/60">
+                    7 ngày tới chưa ghi nhận khoản cố định nào.
+                  </p>
+                </div>
+              )}
             </section>
           </div>
 
-          {/* Main content */}
-          <div className="grid grid-cols-1 xl:grid-cols-[1fr_.55fr] gap-4">
-            {/* Cashflow chart */}
-            <section
-              className="relative overflow-hidden
-              bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-              p-5 rounded-[2rem]
-              border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              shadow-[0_18px_45px_rgba(38,59,43,0.08)] h-full flex flex-col"
-            >
-              <div className="pointer-events-none absolute -top-20 -right-16 h-56 w-56 rounded-full bg-[#6F8F72]/12 blur-3xl" />
+          {/* Historical charts */}
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_.55fr]">
+            <section className="relative flex h-full flex-col overflow-hidden rounded-[2rem] border border-[#D6B56D]/40 bg-[#FFF9E8]/90 p-5 shadow-[0_18px_45px_rgba(38,59,43,0.08)] dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]/70">
+              <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[#6F8F72]/12 blur-3xl" />
 
-              <div className="relative z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center mb-5 gap-4">
-                <h3 className="mt-1 text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                  Thu - chi gần đây
-                </h3>
+              <div className="relative z-10 mb-5 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#6F8F72] dark:text-[#D6B56D]">
+                    Lịch sử
+                  </p>
+                  <h3 className="mt-1 text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                    Biến động số dư
+                  </h3>
+                </div>
 
-                <div className="flex bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10 p-1 rounded-2xl border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10">
+                <div className="flex rounded-2xl border border-[#D6B56D]/30 bg-[#F4E7C5]/70 p-1 dark:border-[#F4E7C5]/10 dark:bg-[#F4E7C5]/10">
                   {rangeOptions.map((range) => (
                     <button
                       key={range}
                       onClick={() => setTimeLineRange(range)}
-                      className={`px-4 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-xl transition-all ${
+                      className={`rounded-xl px-4 py-1.5 text-[10px] font-black uppercase tracking-wider transition-all ${
                         timeLineRange === range
                           ? "bg-[#263B2B] text-[#F4E7C5] shadow-sm dark:bg-[#F4E7C5] dark:text-[#263B2B]"
                           : "text-[#6F8F72] hover:text-[#C86B3C] dark:text-[#F4E7C5]/70 dark:hover:text-[#F4E7C5]"
@@ -531,12 +1045,12 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              <div className="relative z-10 flex-1 min-h-[280px]">
-                {cashflowLoading ? (
-                  <div className="h-full flex items-center justify-center">
-                    <div className="h-8 w-8 rounded-full border-4 border-[#D6B56D]/40 border-t-[#C86B3C] animate-spin" />
+              <div className="relative z-10 min-h-[280px] flex-1">
+                {balanceChartLoading ? (
+                  <div className="flex h-full items-center justify-center">
+                    <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#D6B56D]/40 border-t-[#C86B3C]" />
                   </div>
-                ) : (
+                ) : chartData?.labels?.length ? (
                   <div className="h-full">
                     <Line
                       key={timeLineRange}
@@ -582,44 +1096,74 @@ export default function Dashboard() {
                             border: { display: false },
                             ticks: {
                               color: "#7A6F45",
-                              font: { size: 10, weight: "bold" },
-                              callback: (value) =>
-                                Number(value) >= 1000000
-                                  ? `${Number(value) / 1000000}M`
-                                  : Number(value) >= 1000
-                                    ? `${Number(value) / 1000}K`
-                                    : value,
+                              font: {
+                                size: 10,
+                                weight: "bold",
+                              },
+                              callback: (value) => {
+                                const numericValue = Number(value);
+
+                                if (Math.abs(numericValue) >= 1_000_000_000) {
+                                  return `${(
+                                    numericValue / 1_000_000_000
+                                  ).toFixed(1)}B`;
+                                }
+
+                                if (Math.abs(numericValue) >= 1_000_000) {
+                                  return `${(numericValue / 1_000_000).toFixed(
+                                    1,
+                                  )}M`;
+                                }
+
+                                if (Math.abs(numericValue) >= 1_000) {
+                                  return `${(numericValue / 1_000).toFixed(
+                                    0,
+                                  )}K`;
+                                }
+
+                                return numericValue.toLocaleString("vi-VN");
+                              },
                             },
                           },
                         },
                       }}
                     />
                   </div>
+                ) : (
+                  <div className="flex h-full min-h-[280px] flex-col items-center justify-center rounded-2xl border border-[#D6B56D]/30 bg-[#F4E7C5]/55 dark:border-[#F4E7C5]/10 dark:bg-[#F4E7C5]/10">
+                    <Wallet size={30} className="text-[#6F8F72]" />
+
+                    <p className="mt-3 text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                      Chưa có dữ liệu số dư
+                    </p>
+
+                    <p className="mt-1 text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/60">
+                      Hãy thêm giao dịch để theo dõi biến động số dư.
+                    </p>
+                  </div>
                 )}
               </div>
             </section>
 
-            {/* Category snapshot */}
-            <section
-              className="relative overflow-hidden
-              bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-              p-5 rounded-[2rem]
-              border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              shadow-[0_18px_45px_rgba(38,59,43,0.08)]"
-            >
-              <div className="pointer-events-none absolute -top-16 -right-12 h-44 w-44 rounded-full bg-[#D6B56D]/14 blur-3xl" />
+            <section className="relative overflow-hidden rounded-[2rem] border border-[#D6B56D]/40 bg-[#FFF9E8]/90 p-5 shadow-[0_18px_45px_rgba(38,59,43,0.08)] dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]/70">
+              <div className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full bg-[#D6B56D]/14 blur-3xl" />
 
-              <div className="relative z-10 flex items-center justify-between gap-3 mb-5">
-                <h3 className="mt-1 text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                  Chi tiêu theo danh mục
-                </h3>
+              <div className="relative z-10 mb-5 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#6F8F72] dark:text-[#D6B56D]">
+                    Phân bổ
+                  </p>
+                  <h3 className="mt-1 text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                    Chi tiêu theo danh mục
+                  </h3>
+                </div>
 
-                <div className="flex bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10 p-1 rounded-2xl border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10">
+                <div className="flex rounded-2xl border border-[#D6B56D]/30 bg-[#F4E7C5]/70 p-1 dark:border-[#F4E7C5]/10 dark:bg-[#F4E7C5]/10">
                   {rangeOptions.map((range) => (
                     <button
                       key={range}
                       onClick={() => setCategoryRange(range)}
-                      className={`px-3 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-xl transition-all ${
+                      className={`rounded-xl px-3 py-1.5 text-[10px] font-black uppercase tracking-wider transition-all ${
                         categoryRange === range
                           ? "bg-[#263B2B] text-[#F4E7C5] shadow-sm dark:bg-[#F4E7C5] dark:text-[#263B2B]"
                           : "text-[#6F8F72] hover:text-[#C86B3C] dark:text-[#F4E7C5]/70 dark:hover:text-[#F4E7C5]"
@@ -632,12 +1176,12 @@ export default function Dashboard() {
               </div>
 
               {categoryLoading ? (
-                <div className="h-[260px] flex items-center justify-center">
-                  <div className="h-8 w-8 rounded-full border-4 border-[#D6B56D]/40 border-t-[#C86B3C] animate-spin" />
+                <div className="flex h-[260px] items-center justify-center">
+                  <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#D6B56D]/40 border-t-[#C86B3C]" />
                 </div>
               ) : topCategories.length > 0 ? (
                 <div className="relative z-10 grid grid-cols-1 gap-4">
-                  <div className="h-[160px] flex items-center justify-center">
+                  <div className="flex h-[160px] items-center justify-center">
                     <Doughnut
                       key={categoryRange}
                       data={doughnutData}
@@ -669,25 +1213,26 @@ export default function Dashboard() {
                   </div>
 
                   <div className="space-y-3">
-                    {topCategories.map((item: any) => (
+                    {topCategories.map((item) => (
                       <div key={item.label}>
-                        <div className="flex items-center justify-between gap-3 mb-1">
-                          <div className="flex items-center gap-2 min-w-0">
+                        <div className="mb-1 flex items-center justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2">
                             <span
-                              className="h-2.5 w-2.5 rounded-full shrink-0"
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
                               style={{ backgroundColor: item.color }}
                             />
-                            <p className="text-xs font-black text-[#263B2B] dark:text-[#F4E7C5] truncate">
+
+                            <p className="truncate text-xs font-black text-[#263B2B] dark:text-[#F4E7C5]">
                               {item.label}
                             </p>
                           </div>
 
-                          <p className="text-xs font-black text-[#C86B3C] shrink-0">
+                          <p className="shrink-0 text-xs font-black text-[#C86B3C]">
                             {item.percent}%
                           </p>
                         </div>
 
-                        <div className="h-2 rounded-full bg-[#F4E7C5]/80 dark:bg-[#F4E7C5]/10 overflow-hidden">
+                        <div className="h-2 overflow-hidden rounded-full bg-[#F4E7C5]/80 dark:bg-[#F4E7C5]/10">
                           <div
                             className="h-full rounded-full"
                             style={{
@@ -701,11 +1246,13 @@ export default function Dashboard() {
                   </div>
                 </div>
               ) : (
-                <div className="relative z-10 h-[260px] flex flex-col items-center justify-center text-center rounded-2xl bg-[#F4E7C5]/55 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10">
+                <div className="relative z-10 flex h-[260px] flex-col items-center justify-center rounded-2xl border border-[#D6B56D]/30 bg-[#F4E7C5]/55 text-center dark:border-[#F4E7C5]/10 dark:bg-[#F4E7C5]/10">
                   <Tags size={28} className="text-[#C86B3C]" />
+
                   <p className="mt-3 text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
                     Chưa có dữ liệu danh mục
                   </p>
+
                   <p className="mt-1 text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/60">
                     Hãy thêm giao dịch để xem phân bổ chi tiêu.
                   </p>
@@ -714,167 +1261,96 @@ export default function Dashboard() {
             </section>
           </div>
 
-          {/* Recent transactions + small insight */}
-          <div className="grid grid-cols-1 xl:grid-cols-[1fr_.55fr] gap-4">
-            <section
-              className="relative overflow-hidden
-              bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-              rounded-[2rem]
-              border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              shadow-[0_18px_45px_rgba(38,59,43,0.08)]"
-            >
-              <div className="px-5 py-4 border-b border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 flex items-center justify-between gap-3">
-                <h3 className="mt-1 text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                  Giao dịch gần đây
-                </h3>
+          {/* Recent transactions */}
+          <section className="relative overflow-hidden rounded-[2rem] border border-[#D6B56D]/40 bg-[#FFF9E8]/90 shadow-[0_18px_45px_rgba(38,59,43,0.08)] dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]/70">
+            <div className="flex items-center justify-between gap-3 border-b border-[#D6B56D]/35 px-5 py-4 dark:border-[#F4E7C5]/10">
+              <h3 className="mt-1 text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                Giao dịch gần đây
+              </h3>
 
-                <button
-                  onClick={() => navigate("/history")}
-                  className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[#C86B3C] hover:text-[#9F4D2E]"
-                >
-                  Xem tất cả
-                  <ArrowRight size={14} />
-                </button>
-              </div>
+              <button
+                onClick={() => navigate("/history")}
+                className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[#C86B3C] hover:text-[#9F4D2E]"
+              >
+                Xem tất cả
+                <ArrowRight size={14} />
+              </button>
+            </div>
 
-              <div className="divide-y divide-[#D6B56D]/25 dark:divide-[#F4E7C5]/10">
-                {recentTransactions.length > 0 ? (
-                  recentTransactions.slice(0, 6).map((item) => (
-                    <div
-                      key={item.id}
-                      onClick={() => navigate("/history")}
-                      className="px-5 py-3 flex items-center justify-between gap-4
-                      hover:bg-[#F4E7C5]/55 dark:hover:bg-[#F4E7C5]/10
-                      transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div
-                          className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${getTransactionIconBoxClass(
-                            item,
-                          )}`}
-                        >
-                          <DynamicIcon
-                            name={getTransactionIcon(item)}
-                            size={18}
-                          />
-                        </div>
-
-                        <div className="min-w-0">
-                          <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5] truncate">
-                            {getTransactionTitle(item)}
-                          </p>
-
-                          <p className="text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/60 truncate">
-                            {getTypeLabel(item)}
-                            {item.transactionDate
-                              ? ` • ${new Date(
-                                  item.transactionDate,
-                                ).toLocaleDateString("vi-VN")}`
-                              : ""}
-                          </p>
-                        </div>
-                      </div>
-
-                      <p
-                        className={`text-sm font-black shrink-0 ${getAmountColor(
-                          item.type,
+            <div className="grid grid-cols-1 divide-y divide-[#D6B56D]/25 dark:divide-[#F4E7C5]/10 xl:grid-cols-2 xl:divide-x xl:divide-y-0">
+              {recentTransactions.length > 0 ? (
+                recentTransactions.slice(0, 6).map((item) => (
+                  <div
+                    key={item.id}
+                    onClick={() => navigate("/history")}
+                    className="flex cursor-pointer items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-[#F4E7C5]/55 dark:hover:bg-[#F4E7C5]/10"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${getTransactionIconBoxClass(
+                          item,
                         )}`}
                       >
-                        {getAmountPrefix(item.type)}
-                        {formatMoney(item.amount, item.currency || currency)}
-                      </p>
+                        <DynamicIcon
+                          name={getTransactionIcon(item)}
+                          size={18}
+                        />
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                          {getTransactionTitle(item)}
+                        </p>
+
+                        <p className="truncate text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/60">
+                          {getTypeLabel(item)}
+                          {item.transactionDate
+                            ? ` • ${new Date(
+                                item.transactionDate,
+                              ).toLocaleDateString("vi-VN")}`
+                            : ""}
+                        </p>
+                      </div>
                     </div>
-                  ))
-                ) : (
-                  <div className="p-10 text-center">
-                    <Receipt size={28} className="mx-auto text-[#C86B3C]" />
-                    <p className="mt-3 text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                      Chưa có giao dịch gần đây
+
+                    <p
+                      className={`shrink-0 text-sm font-black ${getAmountColor(
+                        item.type,
+                      )}`}
+                    >
+                      {getAmountPrefix(item.type)}
+                      {formatMoney(item.amount, item.currency || currency)}
                     </p>
                   </div>
-                )}
-              </div>
-            </section>
+                ))
+              ) : (
+                <div className="col-span-2 p-10 text-center">
+                  <Receipt size={28} className="mx-auto text-[#C86B3C]" />
 
-            <section
-              className="relative overflow-hidden rounded-[2rem]
-              bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-              border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              shadow-[0_18px_45px_rgba(38,59,43,0.08)]
-              p-5"
-            >
-              <div className="pointer-events-none absolute -top-16 -right-12 h-44 w-44 rounded-full bg-[#D6B56D]/14 blur-3xl" />
-
-              <p className="relative z-10 text-[10px] font-black uppercase tracking-[0.22em] text-[#6F8F72] dark:text-[#D6B56D]">
-                This period
-              </p>
-
-              <div className="relative z-10 mt-4 space-y-3">
-                <div className="flex items-center justify-between rounded-2xl bg-[#F4E7C5]/65 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10 p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-[#6F8F72]/15 text-[#6F8F72] flex items-center justify-center">
-                      <PiggyBank size={18} />
-                    </div>
-
-                    <div>
-                      <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                        Saving rate
-                      </p>
-                      <p className="text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/60">
-                        Tỷ lệ giữ lại thu nhập
-                      </p>
-                    </div>
-                  </div>
-
-                  <p className="text-lg font-black text-[#6F8F72]">
-                    {savingRate}%
+                  <p className="mt-3 text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                    Chưa có giao dịch gần đây
                   </p>
                 </div>
+              )}
+            </div>
+          </section>
 
-                <div className="flex items-center justify-between rounded-2xl bg-[#F4E7C5]/65 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10 p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-[#C86B3C]/14 text-[#C86B3C] flex items-center justify-center">
-                      <TrendingDown size={18} />
-                    </div>
+          {/* Small model note */}
+          {/* {forecastData && (
+            <div className="flex flex-col justify-between gap-2 rounded-2xl border border-[#D6B56D]/25 bg-[#F4E7C5]/45 px-4 py-3 text-[10px] font-bold text-[#7A6F45] dark:border-[#F4E7C5]/10 dark:bg-[#F4E7C5]/5 dark:text-[#F4E7C5]/45 sm:flex-row sm:items-center">
+              <span className="inline-flex items-center gap-2">
+                <Sparkles size={13} />
+                Dự báo dùng {forecastData.model.modelUsed}; dữ liệu lịch sử{" "}
+                {forecastData.model.historyDayCount} ngày.
+              </span>
 
-                    <div>
-                      <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                        Expense ratio
-                      </p>
-                      <p className="text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/60">
-                        Chi tiêu trên thu nhập
-                      </p>
-                    </div>
-                  </div>
-
-                  <p className="text-lg font-black text-[#C86B3C]">
-                    {expenseRatio}%
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-between rounded-2xl bg-[#F4E7C5]/65 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10 p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-[#5F8A8B]/14 text-[#5F8A8B] flex items-center justify-center">
-                      <CalendarDays size={18} />
-                    </div>
-
-                    <div>
-                      <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                        Transactions
-                      </p>
-                      <p className="text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/60">
-                        Tổng số giao dịch
-                      </p>
-                    </div>
-                  </div>
-
-                  <p className="text-lg font-black text-[#5F8A8B]">
-                    {transactionCount}
-                  </p>
-                </div>
-              </div>
-            </section>
-          </div>
+              <span>
+                Cập nhật:{" "}
+                {new Date(forecastData.generatedAt).toLocaleString("vi-VN")}
+                {forecastData.model.mlCacheHit ? " • từ bộ nhớ đệm" : ""}
+              </span>
+            </div>
+          )} */}
         </div>
       </div>
     </Layout>

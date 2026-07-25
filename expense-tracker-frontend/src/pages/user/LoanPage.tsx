@@ -18,30 +18,9 @@ import {
 import EditLoanModal from "../../components/Loan/EditLoanModal";
 import ConfirmModal from "../../components/Base/Modal";
 import { LoanStatus } from "../../types/enum";
+import { getErrorMessage } from "../../utils/getErrorMessage";
 
 type ViewMode = "all" | "active" | "completed";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function getErrorMessage(error: unknown, fallback: string) {
-  if (!isRecord(error)) return fallback;
-
-  const response = error.response;
-
-  if (!isRecord(response)) return fallback;
-
-  const data = response.data;
-
-  if (typeof data === "string") return data;
-
-  if (isRecord(data) && typeof data.message === "string") {
-    return data.message;
-  }
-
-  return fallback;
-}
 
 function isCompletedLoan(loan: LoanResponse) {
   return loan.status === LoanStatus.Completed;

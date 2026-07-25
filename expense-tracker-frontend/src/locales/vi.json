@@ -62,7 +62,8 @@
     "closeSidebar": "Đóng sidebar",
     "adminDashboard": "Tổng quan",
     "adminUserManagement": "Quản lý người dùng",
-    "adminCategoryManagement": "Quản lý danh mục"
+    "adminCategoryManagement": "Quản lý danh mục",
+    "recurringTransaction": "Khoản chi định kỳ"
   },
   "dashboard": {
     "balance": "Số dư còn lại",
@@ -235,7 +236,7 @@
     "subtitle": "Quản lý hạn mức chi tiêu theo từng danh mục",
     "overSpent": "Vượt hạn mức",
     "warning": "Sắp chạm hạn mức",
-    "exceeded": "Exceeded",
+    "exceeded": "Vượt hạn mức",
     "safe": "An toàn",
     "monthlyOverview": "Tổng quan tháng",
     "deleteConfirmTitle": "Xoá ngân sách",

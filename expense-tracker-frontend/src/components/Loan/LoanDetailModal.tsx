@@ -9,7 +9,6 @@ import {
   Clock3,
   ShieldCheck,
 } from "lucide-react";
-import { createPortal } from "react-dom";
 
 import { formatMoney } from "../../utils/formatMoney";
 import { RepaymentModal } from "./RepaymentModal";
@@ -27,6 +26,7 @@ import {
   RepaymentMethod,
   RepaymentScheduleStatus,
 } from "../../types/enum";
+import ModalPortal from "../Base/ModalPortal";
 
 interface LoanDetailModalProps {
   loan: LoanResponse | null;
@@ -203,9 +203,9 @@ export default function LoanDetailModal({
   const canShowSchedule = schedules.length > 0;
   const nextPayment = unpaidSchedules[0] ?? null;
 
-  return createPortal(
-    <>
-      <div className="fixed inset-0 z-[1000] bg-[#263B2B]/75 backdrop-blur-xl flex items-center justify-center p-4">
+  return (
+    <ModalPortal>
+      <div className="fixed inset-0 z-[1000] bg-[#FFF9E8]/85 dark:bg-[#263B2B]/75 backdrop-blur-md flex items-center justify-center p-4">
         <div className="relative w-full max-w-xl max-h-[88vh] overflow-hidden bg-[#FFF9E8] dark:bg-[#263B2B] border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10 rounded-[2rem] shadow-[0_30px_90px_rgba(0,0,0,0.38)] flex flex-col">
           <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/16 blur-3xl" />
@@ -499,7 +499,6 @@ export default function LoanDetailModal({
         schedules={schedules}
         currency={loanCurrency}
       />
-    </>,
-    document.body,
+    </ModalPortal>
   );
 }

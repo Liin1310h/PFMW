@@ -1,9 +1,11 @@
 using ExpenseTrackerAPI.Application.DTOs;
 using ExpenseTrackerAPI.Application.Interfaces.Admin;
 using ExpenseTrackerAPI.Application.Interfaces.Notifications;
+using ExpenseTrackerAPI.Domain.Entities;
 using ExpenseTrackerAPI.Domain.Enums;
 using ExpenseTrackerAPI.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 
 namespace ExpenseTrackerAPI.Application.Services.Admin;
 
@@ -12,66 +14,96 @@ public class AdminUserService : IAdminUserService
     private readonly AppDbContext _context;
     private readonly INotificationService _notificationService;
     private readonly IPushNotificationService _pushNotificationService;
-    public AdminUserService(AppDbContext context, INotificationService notificationService, IPushNotificationService pushNotificationService)
+    private readonly ILogger<AdminUserService> _logger;
+
+    public AdminUserService(
+        AppDbContext context,
+        INotificationService notificationService,
+        IPushNotificationService pushNotificationService,
+        ILogger<AdminUserService> logger)
     {
         _context = context;
         _notificationService = notificationService;
         _pushNotificationService = pushNotificationService;
+        _logger = logger;
     }
 
     /// <summary>
-    /// Lấy danh sách người dùng với lọc và sắp xếp, phân trang
+    /// Lấy danh sách người dùng có tìm kiếm, lọc,
+    /// sắp xếp và phân trang.
     /// </summary>
-    /// <param name="query"></param>
-    /// <returns></returns>
-    public async Task<PagedResultDto<AdminUserListItemDto>> GetUsersAsync(AdminUserQueryDto query)
+    public async Task<PagedResultDto<AdminUserListItemDto>>
+        GetUsersAsync(AdminUserQueryDto query)
     {
-        var page = query.Page <= 0 ? 1 : query.Page;
-        var pageSize = query.PageSize <= 0 ? 20 : query.PageSize;
-        pageSize = Math.Min(pageSize, 100);
+        var page = query.Page <= 0
+            ? 1
+            : query.Page;
 
-        var usersQuery = _context.Users.AsNoTracking().AsQueryable();
+        var pageSize = query.PageSize <= 0
+            ? 20
+            : Math.Min(query.PageSize, 100);
+
+        var usersQuery = _context.Users
+            .AsNoTracking()
+            .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var keyword = query.Search.Trim().ToLower();
 
-            usersQuery = usersQuery.Where(x =>
-                x.FullName.ToLower().Contains(keyword) ||
-                x.Email.ToLower().Contains(keyword));
+            usersQuery = usersQuery.Where(user =>
+                user.FullName.ToLower().Contains(keyword) ||
+                user.Email.ToLower().Contains(keyword));
         }
 
-        if (!string.IsNullOrWhiteSpace(query.Role) && query.Role != "all")
+        if (!string.IsNullOrWhiteSpace(query.Role) &&
+            !string.Equals(
+                query.Role,
+                "all",
+                StringComparison.OrdinalIgnoreCase))
         {
-            usersQuery = usersQuery.Where(x => x.Role == query.Role);
+            var role = NormalizeRole(query.Role);
+
+            usersQuery = usersQuery.Where(user =>
+                user.Role == role);
         }
 
         if (query.IsActive.HasValue)
         {
-            usersQuery = usersQuery.Where(x => x.IsActive == query.IsActive.Value);
+            usersQuery = usersQuery.Where(user =>
+                user.IsActive == query.IsActive.Value);
         }
 
-        var projectedQuery = usersQuery.Select(x => new AdminUserListItemDto
-        {
-            Id = x.Id,
-            FullName = x.FullName,
-            Email = x.Email,
-            Role = x.Role,
-            IsActive = x.IsActive,
-            CreatedAt = x.CreatedAt,
-            LastLoginAt = x.LastLoginAt,
+        var projectedQuery = usersQuery.Select(user =>
+            new AdminUserListItemDto
+            {
+                Id = user.Id,
+                FullName = user.FullName,
+                Email = user.Email,
+                Role = user.Role,
+                IsActive = user.IsActive,
+                CreatedAt = user.CreatedAt,
+                LastLoginAt = user.LastLoginAt,
 
-            AccountCount = _context.Accounts.Count(a => a.UserId == x.Id),
-            TransactionCount = _context.Transactions.Count(t => t.UserId == x.Id),
-            BudgetCount = _context.Budgets.Count(b => b.UserId == x.Id),
-            LoanCount = _context.Loans.Count(l => l.UserId == x.Id),
-        });
+                AccountCount = _context.Accounts.Count(account =>
+                    account.UserId == user.Id),
+
+                TransactionCount = _context.Transactions.Count(
+                    transaction =>
+                        transaction.UserId == user.Id),
+
+                // Budget không còn UserId.
+                BudgetCount = _context.Budgets.Count(budget =>
+                    budget.UserCategory.UserId == user.Id),
+
+                LoanCount = _context.Loans.Count(loan =>
+                    loan.UserId == user.Id)
+            });
 
         projectedQuery = ApplySorting(
             projectedQuery,
             query.SortBy,
-            query.SortDirection
-        );
+            query.SortDirection);
 
         var totalCount = await projectedQuery.CountAsync();
 
@@ -86,198 +118,342 @@ public class AdminUserService : IAdminUserService
             TotalCount = totalCount,
             Page = page,
             PageSize = pageSize,
-            TotalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+            TotalPages = totalCount == 0
+                ? 0
+                : (int)Math.Ceiling(
+                    totalCount / (double)pageSize)
         };
     }
 
     /// <summary>
-    /// Chi tiết 1 user
+    /// Lấy chi tiết một người dùng.
     /// </summary>
-    /// <param name="userId">id</param>
-    /// <returns></returns>
-    public async Task<AdminUserDetailDto?> GetUserByIdAsync(int userId)
+    public async Task<AdminUserDetailDto?>
+        GetUserByIdAsync(int userId)
     {
-        var user = await _context.Users
-            .AsNoTracking()
-            .Where(x => x.Id == userId)
-            .Select(x => new AdminUserDetailDto
-            {
-                Id = x.Id,
-                FullName = x.FullName,
-                Email = x.Email,
-                Role = x.Role,
-                IsActive = x.IsActive,
-                CreatedAt = x.CreatedAt,
-                LastLoginAt = x.LastLoginAt,
-
-                AccountCount = _context.Accounts.Count(a => a.UserId == x.Id),
-                TransactionCount = _context.Transactions.Count(t => t.UserId == x.Id),
-                BudgetCount = _context.Budgets.Count(b => b.UserId == x.Id),
-                LoanCount = _context.Loans.Count(l => l.UserId == x.Id),
-                LastTransactionDate = _context.Transactions
-                .Where(t => t.UserId == x.Id)
-                .OrderByDescending(t => t.TransactionDate)
-                .Select(t => (DateTime?)t.TransactionDate)
-                .FirstOrDefault(),
-
-                ActiveLoanCount = _context.Loans
-                .Count(l => l.UserId == x.Id && l.Status == LoanStatus.Active)
-            })
-            .FirstOrDefaultAsync();
-
-        if (user == null)
+        if (userId <= 0)
             return null;
 
-        return user;
+        return await _context.Users
+            .AsNoTracking()
+            .Where(user => user.Id == userId)
+            .Select(user => new AdminUserDetailDto
+            {
+                Id = user.Id,
+                FullName = user.FullName,
+                Email = user.Email,
+                Role = user.Role,
+                IsActive = user.IsActive,
+                CreatedAt = user.CreatedAt,
+                LastLoginAt = user.LastLoginAt,
+
+                AccountCount = _context.Accounts.Count(account =>
+                    account.UserId == user.Id),
+
+                TransactionCount = _context.Transactions.Count(
+                    transaction =>
+                        transaction.UserId == user.Id),
+
+                BudgetCount = _context.Budgets.Count(budget =>
+                    budget.UserCategory.UserId == user.Id),
+
+                LoanCount = _context.Loans.Count(loan =>
+                    loan.UserId == user.Id),
+
+                LastTransactionDate = _context.Transactions
+                    .Where(transaction =>
+                        transaction.UserId == user.Id)
+                    .OrderByDescending(transaction =>
+                        transaction.TransactionDate)
+                    .Select(transaction =>
+                        (DateTime?)transaction.TransactionDate)
+                    .FirstOrDefault(),
+
+                ActiveLoanCount = _context.Loans.Count(loan =>
+                    loan.UserId == user.Id &&
+                    loan.Status == LoanStatus.Active)
+            })
+            .FirstOrDefaultAsync();
     }
 
     /// <summary>
-    /// Update trạng thái của 1 người dùng (active hoặc inactive)
+    /// Khóa hoặc mở khóa người dùng.
     /// </summary>
-    /// <param name="userId"></param>
-    /// <param name="isActive"></param>
-    /// <returns></returns>
-    /// <exception cref="Exception"></exception>
-    public async Task UpdateUserStatusAsync(int userId, bool isActive, int currentAdminId)
+    public async Task UpdateUserStatusAsync(
+        int userId,
+        bool isActive,
+        int currentAdminId)
     {
-        var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == userId);
+        await using var dbTransaction =
+            await _context.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable);
 
-        if (user == null)
-            throw new Exception("User không tồn tại.");
+        User user;
 
-        // Không cho admin khoá chính mình
-        if (user.Id == currentAdminId && !isActive)
-            throw new Exception("Admin không tự khoá tài khoản của mình.");
-
-        // Không cho khóa admin cuối cùng
-        if (user.Role == "Admin" && !isActive)
+        try
         {
-            var otherActiveAdminCount = await _context.Users.CountAsync(x =>
-                x.Role == "Admin" &&
-                x.IsActive &&
-                x.Id != userId
-            );
+            user = await _context.Users
+                .FirstOrDefaultAsync(x => x.Id == userId)
+                ?? throw new KeyNotFoundException(
+                    "Người dùng không tồn tại.");
 
-            if (otherActiveAdminCount == 0)
-                throw new Exception("Không thể khóa admin cuối cùng của hệ thống.");
+            if (user.IsActive == isActive)
+            {
+                await dbTransaction.CommitAsync();
+                return;
+            }
+
+            if (user.Id == currentAdminId && !isActive)
+            {
+                throw new InvalidOperationException(
+                    "Admin không thể tự khóa tài khoản của mình.");
+            }
+
+            if (IsAdmin(user.Role) &&
+                user.IsActive &&
+                !isActive)
+            {
+                var otherActiveAdminExists =
+                    await _context.Users.AnyAsync(x =>
+                        x.Id != user.Id &&
+                        x.IsActive &&
+                        x.Role == "Admin");
+
+                if (!otherActiveAdminExists)
+                {
+                    throw new InvalidOperationException(
+                        "Không thể khóa admin đang hoạt động cuối cùng của hệ thống.");
+                }
+            }
+
+            user.IsActive = isActive;
+
+            await _context.SaveChangesAsync();
+            await dbTransaction.CommitAsync();
+        }
+        catch
+        {
+            await dbTransaction.RollbackAsync();
+            throw;
         }
 
-        var oldStatus = user.IsActive;
+        // Thông báo được gửi sau khi trạng thái đã commit.
+        // Lỗi gửi push không làm thao tác khóa/mở khóa thất bại.
+        await SendStatusChangedNotificationAsync(
+            user,
+            isActive);
+    }
 
-        // Nếu trạng thái không thay đổi thì không cần tạo thông báo
-        if (oldStatus == isActive)
-            return;
+    /// <summary>
+    /// Thay đổi quyền User/Admin.
+    /// </summary>
+    public async Task UpdateUserRoleAsync(
+        int userId,
+        string role,
+        int currentAdminId)
+    {
+        var normalizedRole = NormalizeRole(role);
 
-        user.IsActive = isActive;
-        await _context.SaveChangesAsync();
+        await using var dbTransaction =
+            await _context.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable);
 
-        if (!isActive)
+        try
         {
-            var title = "Tài khoản đã bị khóa";
-            var message = "Tài khoản của bạn đã bị quản trị viên khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.";
+            var user = await _context.Users
+                .FirstOrDefaultAsync(x => x.Id == userId)
+                ?? throw new KeyNotFoundException(
+                    "Người dùng không tồn tại.");
 
+            if (string.Equals(
+                    user.Role,
+                    normalizedRole,
+                    StringComparison.Ordinal))
+            {
+                await dbTransaction.CommitAsync();
+                return;
+            }
+
+            var isDemotingAdmin =
+                IsAdmin(user.Role) &&
+                normalizedRole == "User";
+
+            if (isDemotingAdmin)
+            {
+                if (user.Id == currentAdminId)
+                {
+                    throw new InvalidOperationException(
+                        "Admin không thể tự hạ quyền tài khoản của mình.");
+                }
+
+                if (user.IsActive)
+                {
+                    var otherActiveAdminExists =
+                        await _context.Users.AnyAsync(x =>
+                            x.Id != user.Id &&
+                            x.IsActive &&
+                            x.Role == "Admin");
+
+                    if (!otherActiveAdminExists)
+                    {
+                        throw new InvalidOperationException(
+                            "Không thể hạ quyền admin đang hoạt động cuối cùng của hệ thống.");
+                    }
+                }
+            }
+
+            user.Role = normalizedRole;
+
+            await _context.SaveChangesAsync();
+            await dbTransaction.CommitAsync();
+        }
+        catch
+        {
+            await dbTransaction.RollbackAsync();
+            throw;
+        }
+    }
+
+    private async Task SendStatusChangedNotificationAsync(
+        User user,
+        bool isActive)
+    {
+        var title = isActive
+            ? "Tài khoản đã được mở khóa"
+            : "Tài khoản đã bị khóa";
+
+        var message = isActive
+            ? "Tài khoản của bạn đã được quản trị viên mở khóa. Bạn có thể tiếp tục sử dụng hệ thống."
+            : "Tài khoản của bạn đã bị quản trị viên khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.";
+
+        var type = isActive
+            ? "ACCOUNT_UNLOCKED"
+            : "ACCOUNT_LOCKED";
+
+        var referenceKey =
+            $"{type.ToLowerInvariant()}:{user.Id}:{DateTime.UtcNow:yyyyMMddHHmmssfff}";
+
+        try
+        {
             await _notificationService.CreateAsync(
                 userId: user.Id,
                 title: title,
                 message: message,
-                type: "ACCOUNT_LOCKED",
+                type: type,
                 redirectUrl: "/login",
-                referenceKey: $"account_locked_{user.Id}_{DateTime.UtcNow:yyyyMMddHHmmss}"
-            );
-
-            await _pushNotificationService.SendToUserAsync(
-                userId: user.Id,
-                title: title,
-                message: message,
-                url: "/login"
-            );
+                referenceKey: referenceKey);
         }
-        else
+        catch (Exception exception)
         {
-            var title = "Tài khoản đã được mở khóa";
-            var message = "Tài khoản của bạn đã được quản trị viên mở khóa. Bạn có thể đăng nhập và tiếp tục sử dụng hệ thống.";
+            _logger.LogWarning(
+                exception,
+                "Không thể tạo thông báo thay đổi trạng thái cho User {UserId}.",
+                user.Id);
+        }
 
-            await _notificationService.CreateAsync(
-                userId: user.Id,
-                title: title,
-                message: message,
-                type: "ACCOUNT_UNLOCKED",
-                redirectUrl: "/login",
-                referenceKey: $"account_unlocked_{user.Id}_{DateTime.UtcNow:yyyyMMddHHmmss}"
-            );
-
+        try
+        {
             await _pushNotificationService.SendToUserAsync(
                 userId: user.Id,
                 title: title,
                 message: message,
-                url: "/login"
-            );
+                url: "/login");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(
+                exception,
+                "Không thể gửi push notification thay đổi trạng thái cho User {UserId}.",
+                user.Id);
         }
     }
 
-    /// <summary>
-    /// Update role (user<=>admin)
-    /// </summary>
-    /// <param name="userId"></param>
-    /// <param name="role"></param>
-    /// <returns></returns>
-    /// <exception cref="Exception"></exception>
-    public async Task UpdateUserRoleAsync(int userId, string role)
+    private static string NormalizeRole(string role)
     {
-        if (role != "User" && role != "Admin")
-            throw new Exception("Role không hợp lệ.");
+        if (string.IsNullOrWhiteSpace(role))
+        {
+            throw new ArgumentException(
+                "Role không được để trống.");
+        }
 
-        var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == userId);
+        if (string.Equals(
+                role.Trim(),
+                "User",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return "User";
+        }
 
-        if (user == null)
-            throw new Exception("User không tồn tại.");
+        if (string.Equals(
+                role.Trim(),
+                "Admin",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return "Admin";
+        }
 
-        user.Role = role;
-        await _context.SaveChangesAsync();
+        throw new ArgumentException(
+            "Role chỉ được phép là User hoặc Admin.");
     }
 
-    /// <summary>
-    /// Phần sắp xếp
-    /// </summary>
-    /// <param name="query"></param>
-    /// <param name="sortBy"></param>
-    /// <param name="sortDirection"></param>
-    /// <returns></returns>
-    private static IQueryable<AdminUserListItemDto> ApplySorting(
-        IQueryable<AdminUserListItemDto> query,
-        string? sortBy,
-        string? sortDirection
-    )
+    private static bool IsAdmin(string role)
     {
-        var isAsc = sortDirection?.ToLower() == "asc";
+        return string.Equals(
+            role,
+            "Admin",
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static IQueryable<AdminUserListItemDto>
+        ApplySorting(
+            IQueryable<AdminUserListItemDto> query,
+            string? sortBy,
+            string? sortDirection)
+    {
+        var ascending = string.Equals(
+            sortDirection,
+            "asc",
+            StringComparison.OrdinalIgnoreCase);
 
         return sortBy switch
         {
-            "fullName" => isAsc
+            "fullName" => ascending
                 ? query.OrderBy(x => x.FullName)
                 : query.OrderByDescending(x => x.FullName),
 
-            "email" => isAsc
+            "email" => ascending
                 ? query.OrderBy(x => x.Email)
                 : query.OrderByDescending(x => x.Email),
 
-            "lastLoginAt" => isAsc
+            "role" => ascending
+                ? query.OrderBy(x => x.Role)
+                : query.OrderByDescending(x => x.Role),
+
+            "isActive" => ascending
+                ? query.OrderBy(x => x.IsActive)
+                : query.OrderByDescending(x => x.IsActive),
+
+            "lastLoginAt" => ascending
                 ? query.OrderBy(x => x.LastLoginAt)
                 : query.OrderByDescending(x => x.LastLoginAt),
 
-            "transactionCount" => isAsc
+            "transactionCount" => ascending
                 ? query.OrderBy(x => x.TransactionCount)
                 : query.OrderByDescending(x => x.TransactionCount),
 
-            "accountCount" => isAsc
+            "accountCount" => ascending
                 ? query.OrderBy(x => x.AccountCount)
                 : query.OrderByDescending(x => x.AccountCount),
 
-            "loanCount" => isAsc
+            "budgetCount" => ascending
+                ? query.OrderBy(x => x.BudgetCount)
+                : query.OrderByDescending(x => x.BudgetCount),
+
+            "loanCount" => ascending
                 ? query.OrderBy(x => x.LoanCount)
                 : query.OrderByDescending(x => x.LoanCount),
 
-            _ => isAsc
+            _ => ascending
                 ? query.OrderBy(x => x.CreatedAt)
                 : query.OrderByDescending(x => x.CreatedAt)
         };

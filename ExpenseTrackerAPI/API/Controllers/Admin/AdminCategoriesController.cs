@@ -8,88 +8,183 @@ namespace ExpenseTrackerAPI.API.Controllers.Admin;
 [ApiController]
 [Route("api/admin/categories")]
 [Authorize(Roles = "Admin")]
-public class AdminCategoriesController : ControllerBase
+public class AdminCategoryTemplatesController : ControllerBase
 {
-    private readonly IAdminCategoryService _adminCategoryService;
+    private readonly IAdminCategoryTemplateService _templateService;
 
-    public AdminCategoriesController(IAdminCategoryService adminCategoryService)
+    public AdminCategoryTemplatesController(
+        IAdminCategoryTemplateService templateService)
     {
-        _adminCategoryService = adminCategoryService;
+        _templateService = templateService;
     }
 
+    /// <summary>
+    /// Lấy danh sách CategoryTemplate dạng cây.
+    /// </summary>
     [HttpGet]
-    public async Task<IActionResult> GetCategories([FromQuery] string? search)
+    public async Task<IActionResult> GetTemplates(
+        [FromQuery] string? search,
+        [FromQuery] bool includeInactive = true)
     {
         try
         {
-            var result = await _adminCategoryService.GetSystemCategoriesAsync(search);
+            var result = await _templateService.GetTemplatesAsync(
+                search,
+                includeInactive);
+
             return Ok(result);
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            return BadRequest(ex.Message);
+            return HandleException(exception);
         }
     }
 
+    /// <summary>
+    /// Lấy chi tiết một CategoryTemplate.
+    /// </summary>
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> GetTemplateById(int id)
+    {
+        try
+        {
+            var result = await _templateService
+                .GetTemplateByIdAsync(id);
+
+            return Ok(result);
+        }
+        catch (Exception exception)
+        {
+            return HandleException(exception);
+        }
+    }
+
+    /// <summary>
+    /// Tạo CategoryTemplate cha hoặc con.
+    /// </summary>
     [HttpPost]
-    public async Task<IActionResult> CreateCategory([FromBody] AdminCategoryRequest request)
+    public async Task<IActionResult> CreateTemplate(
+        [FromBody] CreateCategoryTemplateRequest request)
     {
         try
         {
-            if (!ModelState.IsValid)
-                return BadRequest(ModelState);
+            var result = await _templateService
+                .CreateTemplateAsync(request);
 
-            var result = await _adminCategoryService.CreateSystemCategoryAsync(request);
-            return Ok(result);
+            return CreatedAtAction(
+                nameof(GetTemplateById),
+                new { id = result.Id },
+                result);
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            return BadRequest(ex.Message);
+            return HandleException(exception);
         }
     }
 
-    [HttpPut("{id}")]
-    public async Task<IActionResult> UpdateCategory(int id, [FromBody] AdminCategoryRequest request)
+    /// <summary>
+    /// Cập nhật thông tin hiển thị của CategoryTemplate.
+    /// Không cập nhật Code, Type, ParentTemplateId hoặc IsFallback.
+    /// </summary>
+    [HttpPut("{id:int}")]
+    public async Task<IActionResult> UpdateTemplate(
+        int id,
+        [FromBody] UpdateCategoryTemplateRequest request)
     {
         try
         {
-            if (!ModelState.IsValid)
-                return BadRequest(ModelState);
+            var result = await _templateService
+                .UpdateTemplateAsync(id, request);
 
-            var result = await _adminCategoryService.UpdateSystemCategoryAsync(id, request);
             return Ok(result);
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            return BadRequest(ex.Message);
+            return HandleException(exception);
         }
     }
 
-    [HttpDelete("{id}")]
-    public async Task<IActionResult> DeleteCategory(int id)
+    /// <summary>
+    /// Ngừng đề xuất CategoryTemplate.
+    /// Không ảnh hưởng đến UserCategory đã được sao chép trước đó.
+    /// </summary>
+    [HttpPatch("{id:int}/deactivate")]
+    public async Task<IActionResult> DeactivateTemplate(int id)
     {
         try
         {
-            await _adminCategoryService.DeleteSystemCategoryAsync(id);
+            await _templateService.DeactivateTemplateAsync(id);
+
             return NoContent();
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            return BadRequest(ex.Message);
+            return HandleException(exception);
         }
     }
 
-    [HttpGet("{id}")]
-    public async Task<IActionResult> GetById(int id)
+    /// <summary>
+    /// Khôi phục CategoryTemplate đã ngừng đề xuất.
+    /// </summary>
+    [HttpPatch("{id:int}/restore")]
+    public async Task<IActionResult> RestoreTemplate(int id)
     {
         try
         {
-            var result = await _adminCategoryService.GetSystemCategoryByIdAsync(id);
-            return Ok(result);
+            await _templateService.RestoreTemplateAsync(id);
+
+            return NoContent();
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            return BadRequest(ex.Message);
+            return HandleException(exception);
         }
+    }
+
+    /// <summary>
+    /// Xóa cứng CategoryTemplate.
+    /// Template phải được ngừng đề xuất trước.
+    /// </summary>
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> DeleteTemplate(int id)
+    {
+        try
+        {
+            await _templateService.DeleteTemplateAsync(id);
+
+            return NoContent();
+        }
+        catch (Exception exception)
+        {
+            return HandleException(exception);
+        }
+    }
+
+    private IActionResult HandleException(Exception exception)
+    {
+        return exception switch
+        {
+            KeyNotFoundException => NotFound(new
+            {
+                Message = exception.Message
+            }),
+
+            ArgumentException => BadRequest(new
+            {
+                Message = exception.Message
+            }),
+
+            InvalidOperationException => Conflict(new
+            {
+                Message = exception.Message
+            }),
+
+            _ => StatusCode(
+                StatusCodes.Status500InternalServerError,
+                new
+                {
+                    Message = "Đã xảy ra lỗi trong quá trình xử lý."
+                })
+        };
     }
 }

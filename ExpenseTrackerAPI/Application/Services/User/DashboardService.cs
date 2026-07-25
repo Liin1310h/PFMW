@@ -73,6 +73,6 @@ public class DashboardService : IDashboardService
 
     public async Task<List<Transaction>> GetRecentAsync(int userId)
     {
-        return await _context.Transactions.Where(t => t.UserId == userId).OrderByDescending(t => t.TransactionDate).Take(5).ToListAsync();
+        return await _context.Transactions.Where(t => t.UserId == userId).OrderByDescending(t => t.TransactionDate).Take(6).ToListAsync();
     }
 }

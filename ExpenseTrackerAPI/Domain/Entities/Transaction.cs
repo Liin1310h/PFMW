@@ -44,6 +44,7 @@ public class Transaction
     /// <summary>
     /// Note
     /// </summary>
+    [MaxLength(500)]
     public string Note { get; set; } = string.Empty;
     /// <summary>
     /// Ngày giao dịch
@@ -53,36 +54,31 @@ public class Transaction
     /// <summary>
     /// Danh sách ảnh hóa đơn
     /// </summary>
+    [JsonIgnore]
     public virtual ICollection<TransactionImage> TransactionImages { get; set; } = new List<TransactionImage>();
     /// <summary>
     /// Loại giao dịch
     /// "expense", "income", "lend", "borrow", "transfer"
     /// </summary>
     [Required]
-    [MaxLength(20)]
     public TransactionType Type { get; set; } = TransactionType.Expense;
 
-    /// <summary>
-    /// Khoá ngoại
-    /// </summary>
-    [Required]
-    public int UserId { get; set; }
-
-    [ForeignKey("UserId")]
-    [JsonIgnore]
-    public virtual User? User { get; set; }
-
+    public ForecastTreatment ForecastTreatment { get; set; } = ForecastTreatment.Normal;
+    
     public int? FromAccountId { get; set; }
+    [JsonIgnore]
     [ForeignKey("FromAccountId")]
     public virtual Account? FromAccount { get; set; }
 
     public int? ToAccountId { get; set; }
+    [JsonIgnore]
     [ForeignKey("ToAccountId")]
     public virtual Account? ToAccount { get; set; }
 
-    public int? CategoryId { get; set; }
-    [ForeignKey("CategoryId")]
-    public virtual Category? Category { get; set; }
+    public int? UserCategoryId { get; set; }
+    [JsonIgnore]
+    [ForeignKey("UserCategoryId")]
+    public virtual UserCategory? UserCategory { get; set; }
 
     public int? LoanId { get; set; }
     [ForeignKey("LoanId")]

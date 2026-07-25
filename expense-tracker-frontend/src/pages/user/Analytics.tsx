@@ -5,7 +5,6 @@ import "dayjs/locale/en";
 import isBetween from "dayjs/plugin/isBetween";
 import { useSettings } from "../../context/SettingsContext";
 import Layout from "../Layout";
-import { Bar } from "react-chartjs-2";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -25,7 +24,6 @@ import {
   TrendingUp,
   Wallet,
   AlertTriangle,
-  BarChart3,
   Tags,
 } from "lucide-react";
 import LayoutSkeleton from "../LayoutSkeleton";
@@ -239,16 +237,6 @@ export default function Analytics() {
     };
   };
 
-  const labels = useMemo(() => {
-    return calendarDays.map((d) =>
-      viewMode === "week"
-        ? d.format("dd")
-        : language === "vi"
-          ? d.format("DD/MM")
-          : d.format("MMM DD"),
-    );
-  }, [calendarDays, viewMode, language]);
-
   const periodSummary = useMemo(() => {
     if (!summary) {
       return {
@@ -365,35 +353,6 @@ export default function Analytics() {
       .slice(0, 6);
   }, [categoryChart]);
 
-  const chartData = useMemo(() => {
-    return {
-      labels,
-      datasets: [
-        {
-          label: t.common.income,
-          data: calendarDays.map((d) => getDailyStats(d).income),
-          backgroundColor: "#6F8F72",
-          borderRadius: 8,
-          barThickness: viewMode === "month" ? 6 : 20,
-        },
-        {
-          label: t.common.expense,
-          data: calendarDays.map((d) => getDailyStats(d).expense),
-          backgroundColor: "#C86B3C",
-          borderRadius: 8,
-          barThickness: viewMode === "month" ? 6 : 20,
-        },
-      ],
-    };
-  }, [
-    calendarDays,
-    labels,
-    summary,
-    t.common.expense,
-    t.common.income,
-    viewMode,
-  ]);
-
   const movePeriod = (direction: "prev" | "next") => {
     setCurrentDate((prev) =>
       direction === "prev" ? prev.subtract(1, viewMode) : prev.add(1, viewMode),
@@ -412,26 +371,6 @@ export default function Analytics() {
   const goToHistoryByDate = (date: dayjs.Dayjs) => {
     const dateStr = date.format("YYYY-MM-DD");
     navigate(`/history?date=${dateStr}`);
-  };
-
-  const getInsightMessage = () => {
-    if (periodSummary.totalIncome <= 0 && periodSummary.totalExpense <= 0) {
-      return "Chưa có dữ liệu để phân tích trong kỳ này.";
-    }
-
-    if (periodSummary.expenseRatio >= 95) {
-      return "Chi tiêu đang gần bằng hoặc vượt thu nhập. Nên kiểm tra lại các khoản lớn trong kỳ.";
-    }
-
-    if (periodSummary.expenseRatio >= 75) {
-      return "Chi tiêu đang khá cao so với thu nhập. Nên theo dõi nhóm danh mục chi nhiều nhất.";
-    }
-
-    if (periodSummary.savingRate >= 30) {
-      return "Tỷ lệ tiết kiệm đang tốt. Có thể duy trì thói quen chi tiêu hiện tại.";
-    }
-
-    return "Tình hình tài chính tương đối ổn định. Hãy tiếp tục theo dõi xu hướng chi tiêu.";
   };
 
   if (pageLoading) return <LayoutSkeleton />;
@@ -515,6 +454,47 @@ export default function Analytics() {
           <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(400px,460px)] gap-4 items-stretch">
             {/* Left column */}
             <div className="space-y-4">
+              {/* Insight cards compact */}
+              <div className="grid grid-cols-4 gap-1">
+                <StatCard
+                  icon={<TrendingUp size={18} />}
+                  label="Income"
+                  value={formatMoney(periodSummary.totalIncome, currency)}
+                  sub="Tổng thu trong kỳ"
+                  tone="green"
+                  size="sm"
+                />
+
+                <StatCard
+                  icon={<TrendingDown size={18} />}
+                  label="Expense"
+                  value={formatMoney(periodSummary.totalExpense, currency)}
+                  sub="Tổng chi trong kỳ"
+                  tone="orange"
+                  size="sm"
+                />
+
+                <StatCard
+                  icon={<Wallet size={18} />}
+                  label="Net"
+                  value={`${periodSummary.netBalance >= 0 ? "+" : ""}${formatMoney(
+                    periodSummary.netBalance,
+                    currency,
+                  )}`}
+                  sub="Số dư còn lại"
+                  tone={periodSummary.netBalance >= 0 ? "teal" : "orange"}
+                  size="sm"
+                />
+
+                <StatCard
+                  icon={<PiggyBank size={18} />}
+                  label="Saving"
+                  value={`${periodSummary.savingRate}%`}
+                  sub="Tỷ lệ giữ lại thu nhập"
+                  tone={periodSummary.savingRate >= 20 ? "gold" : "orange"}
+                  size="sm"
+                />
+              </div>
               {/* Calendar compact */}
               <section className="relative overflow-hidden bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70 p-4 rounded-[2rem] border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 shadow-[0_18px_45px_rgba(38,59,43,0.08)]">
                 <div className="pointer-events-none absolute -top-24 -right-16 h-72 w-72 rounded-full bg-[#D6B56D]/18 blur-3xl" />
@@ -523,14 +503,9 @@ export default function Analytics() {
                 {summaryLoading && <SectionSpinner />}
 
                 <div className="relative z-10 flex items-center justify-between mb-3">
-                  <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#6F8F72] dark:text-[#D6B56D]">
-                      Calendar
-                    </p>
-                    <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                      Thu - chi theo ngày
-                    </p>
-                  </div>
+                  <h3 className="mt-1 text-base font-black text-black dark:text-[#F4E7C5]">
+                    Danh mục chi nhiều nhất
+                  </h3>
 
                   <CalendarDays size={20} className="text-[#C86B3C]" />
                 </div>
@@ -617,174 +592,9 @@ export default function Analytics() {
                   })}
                 </div>
               </section>
-
-              {/* Cashflow chart */}
-              <section className="relative overflow-hidden bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70 p-5 rounded-[2rem] border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10">
-                <div className="pointer-events-none absolute -top-20 -right-16 h-56 w-56 rounded-full bg-[#6F8F72]/12 blur-3xl" />
-
-                {summaryLoading && <SectionSpinner />}
-
-                <div className="relative z-10 flex items-center justify-between mb-5 gap-4">
-                  <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#6F8F72] dark:text-[#D6B56D]">
-                      Cashflow chart
-                    </p>
-
-                    <h3 className="mt-1 text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                      Thu - chi theo ngày
-                    </h3>
-                  </div>
-
-                  <BarChart3 size={22} className="text-[#C86B3C]" />
-                </div>
-
-                <div className="relative z-10 h-[300px]">
-                  <Bar
-                    key={`${viewMode}-${currentDate.format("YYYY-MM-DD")}`}
-                    data={chartData}
-                    options={{
-                      responsive: true,
-                      maintainAspectRatio: false,
-                      plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                          backgroundColor: "#263B2B",
-                          titleColor: "#F4E7C5",
-                          bodyColor: "#FFF4D8",
-                          borderColor: "#D6B56D",
-                          borderWidth: 1,
-                          padding: 12,
-                          cornerRadius: 14,
-                          callbacks: {
-                            label: (context) =>
-                              `${context.dataset.label}: ${formatMoney(
-                                context.parsed.y ?? 0,
-                                currency,
-                              )}`,
-                          },
-                        },
-                      },
-                      scales: {
-                        x: {
-                          grid: { display: false },
-                          border: { display: false },
-                          ticks: {
-                            color: "#7A6F45",
-                            font: { size: 9, weight: "bold" },
-                            callback: (_value, index) => {
-                              if (viewMode === "month") {
-                                return index % 5 === 0 ? labels[index] : "";
-                              }
-
-                              return labels[index];
-                            },
-                          },
-                        },
-                        y: {
-                          grid: { color: "rgba(111,143,114,0.12)" },
-                          border: { display: false },
-                          ticks: { display: false },
-                        },
-                      },
-                    }}
-                  />
-                </div>
-              </section>
             </div>
             {/* Right column */}
             <div className="space-y-4">
-              {/* Insight cards compact */}
-              <div className="grid grid-cols-2 gap-1">
-                <StatCard
-                  icon={<TrendingUp size={18} />}
-                  label="Income"
-                  value={formatMoney(periodSummary.totalIncome, currency)}
-                  sub="Tổng thu trong kỳ"
-                  tone="green"
-                  size="sm"
-                />
-
-                <StatCard
-                  icon={<TrendingDown size={18} />}
-                  label="Expense"
-                  value={formatMoney(periodSummary.totalExpense, currency)}
-                  sub="Tổng chi trong kỳ"
-                  tone="orange"
-                  size="sm"
-                />
-
-                <StatCard
-                  icon={<Wallet size={18} />}
-                  label="Net"
-                  value={`${periodSummary.netBalance >= 0 ? "+" : ""}${formatMoney(
-                    periodSummary.netBalance,
-                    currency,
-                  )}`}
-                  sub="Số dư còn lại"
-                  tone={periodSummary.netBalance >= 0 ? "teal" : "orange"}
-                  size="sm"
-                />
-
-                <StatCard
-                  icon={<PiggyBank size={18} />}
-                  label="Saving"
-                  value={`${periodSummary.savingRate}%`}
-                  sub="Tỷ lệ giữ lại thu nhập"
-                  tone={periodSummary.savingRate >= 20 ? "gold" : "orange"}
-                  size="sm"
-                />
-              </div>
-
-              {/* Financial insight */}
-              <section
-                className="relative overflow-hidden rounded-[2rem]
-      bg-[#263B2B] dark:bg-[#F4E7C5]
-      text-[#F4E7C5] dark:text-[#263B2B]
-      border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-      shadow-[0_24px_70px_rgba(38,59,43,0.22)]
-      p-5"
-              >
-                <div className="pointer-events-none absolute -top-24 -right-16 h-72 w-72 rounded-full bg-[#D6B56D]/20 blur-3xl" />
-                <div className="pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-[#C86B3C]/18 blur-3xl" />
-
-                <div className="relative z-10">
-                  <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#D6B56D] dark:text-[#9F4D2E]">
-                    Insight
-                  </p>
-
-                  <h2 className="mt-2 text-base font-black leading-snug">
-                    {getInsightMessage()}
-                  </h2>
-
-                  <div className="mt-4">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[10px] uppercase tracking-widest font-black text-[#D6B56D] dark:text-[#9F4D2E]">
-                        Expense / Income
-                      </span>
-
-                      <span className="text-[10px] uppercase tracking-widest font-black">
-                        {periodSummary.expenseRatio}%
-                      </span>
-                    </div>
-
-                    <div className="h-3 rounded-full bg-[#FFF4D8]/15 dark:bg-[#263B2B]/15 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          periodSummary.expenseRatio >= 90
-                            ? "bg-[#C86B3C]"
-                            : periodSummary.expenseRatio >= 70
-                              ? "bg-[#D6B56D]"
-                              : "bg-[#6F8F72]"
-                        }`}
-                        style={{
-                          width: `${Math.min(periodSummary.expenseRatio, 100)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </section>
-
               {/* Top categories */}
               <section
                 className="relative overflow-hidden
@@ -798,15 +608,9 @@ export default function Analytics() {
                 {categoryLoading && <SectionSpinner />}
 
                 <div className="relative z-10 flex items-center justify-between mb-5 gap-4">
-                  <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#6F8F72] dark:text-[#D6B56D]">
-                      Top categories
-                    </p>
-
-                    <h3 className="mt-1 text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                      Danh mục chi nhiều nhất
-                    </h3>
-                  </div>
+                  <h3 className="mt-1 text-base font-black text-black dark:text-[#F4E7C5]">
+                    Danh mục chi nhiều nhất
+                  </h3>
 
                   <Tags size={22} className="text-[#C86B3C]" />
                 </div>
@@ -875,11 +679,7 @@ export default function Analytics() {
               >
                 <div className="pointer-events-none absolute -top-16 -right-12 h-44 w-44 rounded-full bg-[#D6B56D]/14 blur-3xl" />
 
-                <p className="relative z-10 text-[10px] font-black uppercase tracking-[0.22em] text-[#6F8F72] dark:text-[#D6B56D]">
-                  Details
-                </p>
-
-                <div className="relative z-10 mt-4 space-y-3">
+                <div className="relative z-10 space-y-3">
                   <div className="flex items-center justify-between rounded-2xl bg-[#F4E7C5]/65 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10 p-4">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-2xl bg-[#C86B3C]/14 text-[#C86B3C] flex items-center justify-center">

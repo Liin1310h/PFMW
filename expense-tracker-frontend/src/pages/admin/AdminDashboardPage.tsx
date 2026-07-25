@@ -210,15 +210,23 @@ export default function AdminDashboardPage() {
     return Math.round((data.activeUsers / data.totalUsers) * 100);
   }, [data]);
 
-  const categoryTotal = useMemo(() => {
-    if (!data) return 0;
-    return data.systemCategories + data.userCategories;
-  }, [data]);
+  const categorySummary = useMemo(() => {
+    const categoryTemplateCount = data?.categoryTemplates ?? 0;
 
-  const systemCategoryRatio = useMemo(() => {
-    if (!data || categoryTotal === 0) return 0;
-    return Math.round((data.systemCategories / categoryTotal) * 100);
-  }, [data, categoryTotal]);
+    const userCategoryCount = data?.userCategories ?? 0;
+
+    const total = categoryTemplateCount + userCategoryCount;
+
+    const templateRatio =
+      total > 0 ? Math.round((categoryTemplateCount / total) * 100) : 0;
+
+    return {
+      categoryTemplateCount,
+      userCategoryCount,
+      total,
+      templateRatio,
+    };
+  }, [data]);
 
   if (loading || !data) {
     return (
@@ -386,26 +394,26 @@ export default function AdminDashboardPage() {
             />
           </div>
 
-          {/* TOP USERS + DATA SUMMARY */}
+          {/* TOP USERS + CATEGORY SUMMARY */}
           <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_.9fr] gap-4">
             <TopUsersCard users={data.topUsers || []} />
 
             <div
               className="relative overflow-hidden rounded-[2rem]
-              bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-              border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              p-5 shadow-[0_14px_35px_rgba(38,59,43,0.06)]"
+    bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
+    border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
+    p-5 shadow-[0_14px_35px_rgba(38,59,43,0.06)]"
             >
               <div className="pointer-events-none absolute -top-16 -right-12 h-44 w-44 rounded-full bg-[#D6B56D]/14 blur-3xl" />
 
               <div className="relative z-10 flex items-center justify-between mb-5">
                 <div>
                   <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#6F8F72] dark:text-[#D6B56D]">
-                    Data summary
+                    Category summary
                   </p>
 
                   <h3 className="text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                    System categories
+                    Tổng quan danh mục
                   </h3>
                 </div>
 
@@ -413,79 +421,97 @@ export default function AdminDashboardPage() {
               </div>
 
               <div className="relative z-10 space-y-4">
+                {/* CategoryTemplate */}
                 <div
                   className="rounded-2xl
-                  bg-[#F4E7C5]/65 dark:bg-[#F4E7C5]/10
-                  border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10
-                  p-4"
+        bg-[#F4E7C5]/65 dark:bg-[#F4E7C5]/10
+        border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10
+        p-4"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <FolderKanban size={18} className="text-[#C86B3C]" />
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <FolderKanban
+                        size={18}
+                        className="shrink-0 text-[#C86B3C]"
+                      />
 
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                          System categories
+                          Category templates
                         </p>
 
                         <p className="text-xs font-bold text-[#7A6F45] dark:text-[#F4E7C5]/60">
-                          Danh mục mặc định của hệ thống
+                          Danh mục mẫu do Admin quản lý
                         </p>
                       </div>
                     </div>
 
-                    <p className="text-xl font-black text-[#C86B3C]">
-                      {formatNumber(data.systemCategories)}
+                    <p className="shrink-0 text-xl font-black text-[#C86B3C]">
+                      {formatNumber(categorySummary.categoryTemplateCount)}
                     </p>
                   </div>
                 </div>
 
+                {/* UserCategory */}
                 <div
                   className="rounded-2xl
-                  bg-[#F4E7C5]/65 dark:bg-[#F4E7C5]/10
-                  border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10
-                  p-4"
+        bg-[#F4E7C5]/65 dark:bg-[#F4E7C5]/10
+        border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10
+        p-4"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <Database size={18} className="text-[#6F8F72]" />
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Database size={18} className="shrink-0 text-[#6F8F72]" />
 
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
                           User categories
                         </p>
 
                         <p className="text-xs font-bold text-[#7A6F45] dark:text-[#F4E7C5]/60">
-                          Danh mục do người dùng tự tạo
+                          Danh mục thực tế thuộc người dùng
                         </p>
                       </div>
                     </div>
 
-                    <p className="text-xl font-black text-[#6F8F72]">
-                      {formatNumber(data.userCategories)}
+                    <p className="shrink-0 text-xl font-black text-[#6F8F72]">
+                      {formatNumber(categorySummary.userCategoryCount)}
                     </p>
                   </div>
                 </div>
 
+                {/* Ratio */}
                 <div className="pt-2">
                   <div className="flex justify-between mb-2">
                     <span className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
-                      System ratio
+                      Template ratio
                     </span>
 
                     <span className="text-[10px] font-black uppercase text-[#C86B3C]">
-                      {systemCategoryRatio}%
+                      {categorySummary.templateRatio}%
                     </span>
                   </div>
 
-                  <div className="h-3 rounded-full bg-[#F4E7C5]/80 dark:bg-[#F4E7C5]/10 overflow-hidden border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10">
+                  <div
+                    className="h-3 overflow-hidden rounded-full
+          bg-[#F4E7C5]/80 dark:bg-[#F4E7C5]/10
+          border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10"
+                  >
                     <div
-                      className="h-full rounded-full bg-[#C86B3C]"
+                      className="h-full rounded-full bg-[#C86B3C] transition-all duration-500"
                       style={{
-                        width: `${Math.min(systemCategoryRatio, 100)}%`,
+                        width: `${Math.min(
+                          categorySummary.templateRatio,
+                          100,
+                        )}%`,
                       }}
                     />
                   </div>
+
+                  <p className="mt-2 text-[10px] font-semibold text-[#7A6F45]/70 dark:text-[#F4E7C5]/45">
+                    Tổng cộng {formatNumber(categorySummary.total)} danh mục mẫu
+                    và danh mục người dùng.
+                  </p>
                 </div>
               </div>
             </div>

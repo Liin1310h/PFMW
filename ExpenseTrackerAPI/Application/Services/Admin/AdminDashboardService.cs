@@ -16,24 +16,69 @@ public class AdminDashboardService : IAdminDashboardService
     }
 
     /// <summary>
-    /// Lấy số liệu tổng quan cho dashboard của admin
+    /// Lấy số liệu tổng quan cho dashboard Admin.
     /// </summary>
-    /// <returns></returns>
     public async Task<AdminDashboardDto> GetDashboardAsync()
     {
-        // Lấy thời gian
-        var now = DateTime.UtcNow;
-        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var sixMonthsAgo = monthStart.AddMonths(-5);
+        var timeZone = GetVietnamTimeZone();
+
+        var localNow = TimeZoneInfo.ConvertTimeFromUtc(
+            DateTime.UtcNow,
+            timeZone);
+
+        var currentMonthLocalStart = new DateTime(
+            localNow.Year,
+            localNow.Month,
+            1);
+
+        var nextMonthLocalStart =
+            currentMonthLocalStart.AddMonths(1);
+
+        var currentMonthStartUtc = ConvertLocalToUtc(
+            currentMonthLocalStart,
+            timeZone);
+
+        var nextMonthStartUtc = ConvertLocalToUtc(
+            nextMonthLocalStart,
+            timeZone);
 
         var totalUsers = await _context.Users.CountAsync();
-        var activeUsers = await _context.Users.CountAsync(x => x.IsActive);
 
-        var monthlyUsers = await GetMonthlyUsersAsync(sixMonthsAgo, monthStart);
-        var monthlyTransactions = await GetMonthlyTransactionsAsync(
-            sixMonthsAgo,
-            monthStart
-        );
+        var activeUsers = await _context.Users.CountAsync(
+            user => user.IsActive);
+
+        var newUsersThisMonth = await _context.Users.CountAsync(
+            user =>
+                user.CreatedAt >= currentMonthStartUtc &&
+                user.CreatedAt < nextMonthStartUtc);
+
+        var totalTransactions =
+            await _context.Transactions.CountAsync();
+
+        var totalBudgets =
+            await _context.Budgets.CountAsync();
+
+        var activeLoans = await _context.Loans.CountAsync(
+            loan => loan.Status == LoanStatus.Active);
+
+        /*
+         * Hiện đang tính toàn bộ UserCategory,
+         * bao gồm cả Category đã lưu trữ.
+         *
+         * Nếu chỉ muốn Category hoạt động:
+         * CountAsync(category => !category.IsArchived)
+         */
+        var userCategoryCount =
+            await _context.UserCategories.CountAsync();
+
+        var monthlyUsers = await GetMonthlyUsersAsync(
+            currentMonthLocalStart,
+            timeZone);
+
+        var monthlyTransactions =
+            await GetMonthlyTransactionsAsync(
+                currentMonthLocalStart,
+                timeZone);
 
         var topUsers = await GetTopUsersAsync();
 
@@ -42,14 +87,13 @@ public class AdminDashboardService : IAdminDashboardService
             TotalUsers = totalUsers,
             ActiveUsers = activeUsers,
             InactiveUsers = totalUsers - activeUsers,
-            NewUsersThisMonth = await _context.Users.CountAsync(x => x.CreatedAt >= monthStart),
+            NewUsersThisMonth = newUsersThisMonth,
 
-            TotalTransactions = await _context.Transactions.CountAsync(),
-            TotalBudgets = await _context.Budgets.CountAsync(),
-            ActiveLoans = await _context.Loans.CountAsync(x => x.Status == LoanStatus.Active),
-
-            SystemCategories = await _context.Categories.CountAsync(x => x.UserId == null),
-            UserCategories = await _context.Categories.CountAsync(x => x.UserId != null),
+            TotalTransactions = totalTransactions,
+            TotalBudgets = totalBudgets,
+            ActiveLoans = activeLoans,
+            CategoryTemplates = await _context.CategoryTemplates.CountAsync(),
+            UserCategories = userCategoryCount,
 
             MonthlyUsers = monthlyUsers,
             MonthlyTransactions = monthlyTransactions,
@@ -58,43 +102,40 @@ public class AdminDashboardService : IAdminDashboardService
     }
 
     /// <summary>
-    /// Lấy số lượng người dùng mới theo tháng trong 6 tháng gần nhất
+    /// Lấy số người dùng mới theo từng tháng
+    /// trong sáu tháng gần nhất.
     /// </summary>
-    /// <param name="sixMonthsAgo"></param>
-    /// <param name="currentMonthStart"></param>
-    /// <returns></returns>
-    private async Task<List<MonthlyStatDto>> GetMonthlyUsersAsync(DateTime sixMonthsAgo, DateTime currentMonthStart)
+    private async Task<List<MonthlyStatDto>>
+        GetMonthlyUsersAsync(
+            DateTime currentMonthLocalStart,
+            TimeZoneInfo timeZone)
     {
-        var rawData = await _context.Users
-            .Where(x => x.CreatedAt >= sixMonthsAgo)
-            .GroupBy(x => new
-            {
-                x.CreatedAt.Year,
-                x.CreatedAt.Month
-            })
-            .Select(g => new
-            {
-                g.Key.Year,
-                g.Key.Month,
-                Count = g.Count()
-            })
-            .ToListAsync();
-
         var result = new List<MonthlyStatDto>();
 
-        for (var i = 0; i < 6; i++)
+        for (var index = 0; index < 6; index++)
         {
-            var month = currentMonthStart.AddMonths(-5 + i);
+            var localMonthStart =
+                currentMonthLocalStart.AddMonths(-5 + index);
 
-            var matched = rawData.FirstOrDefault(x =>
-                x.Year == month.Year &&
-                x.Month == month.Month
-            );
+            var localNextMonthStart =
+                localMonthStart.AddMonths(1);
+
+            var monthStartUtc = ConvertLocalToUtc(
+                localMonthStart,
+                timeZone);
+
+            var nextMonthStartUtc = ConvertLocalToUtc(
+                localNextMonthStart,
+                timeZone);
+
+            var count = await _context.Users.CountAsync(user =>
+                user.CreatedAt >= monthStartUtc &&
+                user.CreatedAt < nextMonthStartUtc);
 
             result.Add(new MonthlyStatDto
             {
-                Label = month.ToString("MM/yyyy"),
-                Value = matched?.Count ?? 0
+                Label = localMonthStart.ToString("MM/yyyy"),
+                Value = count
             });
         }
 
@@ -102,46 +143,41 @@ public class AdminDashboardService : IAdminDashboardService
     }
 
     /// <summary>
-    /// Lấy số lượng giao dịch theo tháng trong 6 tháng gần nhất
+    /// Lấy số giao dịch theo từng tháng
+    /// trong sáu tháng gần nhất.
     /// </summary>
-    /// <param name="sixMonthsAgo"></param>
-    /// <param name="currentMonthStart"></param>
-    /// <returns></returns>
-    private async Task<List<MonthlyStatDto>> GetMonthlyTransactionsAsync(
-        DateTime sixMonthsAgo,
-        DateTime currentMonthStart
-    )
+    private async Task<List<MonthlyStatDto>>
+        GetMonthlyTransactionsAsync(
+            DateTime currentMonthLocalStart,
+            TimeZoneInfo timeZone)
     {
-        var rawData = await _context.Transactions
-            .Where(x => x.TransactionDate >= sixMonthsAgo)
-            .GroupBy(x => new
-            {
-                x.TransactionDate.Year,
-                x.TransactionDate.Month
-            })
-            .Select(g => new
-            {
-                g.Key.Year,
-                g.Key.Month,
-                Count = g.Count()
-            })
-            .ToListAsync();
-
         var result = new List<MonthlyStatDto>();
 
-        for (var i = 0; i < 6; i++)
+        for (var index = 0; index < 6; index++)
         {
-            var month = currentMonthStart.AddMonths(-5 + i);
+            var localMonthStart =
+                currentMonthLocalStart.AddMonths(-5 + index);
 
-            var matched = rawData.FirstOrDefault(x =>
-                x.Year == month.Year &&
-                x.Month == month.Month
-            );
+            var localNextMonthStart =
+                localMonthStart.AddMonths(1);
+
+            var monthStartUtc = ConvertLocalToUtc(
+                localMonthStart,
+                timeZone);
+
+            var nextMonthStartUtc = ConvertLocalToUtc(
+                localNextMonthStart,
+                timeZone);
+
+            var count = await _context.Transactions.CountAsync(
+                transaction =>
+                    transaction.TransactionDate >= monthStartUtc &&
+                    transaction.TransactionDate < nextMonthStartUtc);
 
             result.Add(new MonthlyStatDto
             {
-                Label = month.ToString("MM/yyyy"),
-                Value = matched?.Count ?? 0
+                Label = localMonthStart.ToString("MM/yyyy"),
+                Value = count
             });
         }
 
@@ -149,27 +185,73 @@ public class AdminDashboardService : IAdminDashboardService
     }
 
     /// <summary>
-    /// Lấy danh sách người dùng hàng đầu dựa trên số lượng giao dịch
+    /// Lấy năm người dùng có nhiều giao dịch nhất.
     /// </summary>
-    /// <returns></returns>
     private async Task<List<TopUserDto>> GetTopUsersAsync()
     {
         return await _context.Users
-            .Where(x => x.Role == "User")
-            .Select(u => new TopUserDto
+            .AsNoTracking()
+            .Where(user => user.Role == "User")
+            .Select(user => new TopUserDto
             {
-                Id = u.Id,
-                FullName = u.FullName,
-                Email = u.Email,
+                Id = user.Id,
+                FullName = user.FullName,
+                Email = user.Email,
 
-                TransactionCount = _context.Transactions.Count(t => t.UserId == u.Id),
-                AccountCount = _context.Accounts.Count(a => a.UserId == u.Id),
-                BudgetCount = _context.Budgets.Count(b => b.UserId == u.Id),
-                LoanCount = _context.Loans.Count(l => l.UserId == u.Id)
+                TransactionCount =
+                    _context.Transactions.Count(transaction =>
+                        transaction.UserId == user.Id),
+
+                AccountCount =
+                    _context.Accounts.Count(account =>
+                        account.UserId == user.Id),
+
+                /*
+                 * Budget không còn UserId.
+                 * Quyền sở hữu được xác định qua UserCategory.
+                 */
+                BudgetCount =
+                    _context.Budgets.Count(budget =>
+                        budget.UserCategory.UserId == user.Id),
+
+                LoanCount =
+                    _context.Loans.Count(loan =>
+                        loan.UserId == user.Id)
             })
-            .OrderByDescending(x => x.TransactionCount)
-            .ThenByDescending(x => x.AccountCount)
+            .OrderByDescending(user =>
+                user.TransactionCount)
+            .ThenByDescending(user =>
+                user.AccountCount)
+            .ThenByDescending(user =>
+                user.BudgetCount)
             .Take(5)
             .ToListAsync();
+    }
+
+    private static DateTime ConvertLocalToUtc(
+        DateTime localDateTime,
+        TimeZoneInfo timeZone)
+    {
+        var unspecifiedDateTime = DateTime.SpecifyKind(
+            localDateTime,
+            DateTimeKind.Unspecified);
+
+        return TimeZoneInfo.ConvertTimeToUtc(
+            unspecifiedDateTime,
+            timeZone);
+    }
+
+    private static TimeZoneInfo GetVietnamTimeZone()
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(
+                "Asia/Ho_Chi_Minh");
+        }
+        catch
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(
+                "SE Asia Standard Time");
+        }
     }
 }

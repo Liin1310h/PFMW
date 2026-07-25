@@ -2,16 +2,14 @@ using ExpenseTrackerAPI.API.Hubs;
 using ExpenseTrackerAPI.API.Middlewares;
 using ExpenseTrackerAPI.Application.Interfaces;
 using ExpenseTrackerAPI.Application.Interfaces.Admin;
-using ExpenseTrackerAPI.Application.Interfaces.AI;
 using ExpenseTrackerAPI.Application.Interfaces.Auth;
 using ExpenseTrackerAPI.Application.Interfaces.Notifications;
-using ExpenseTrackerAPI.Application.Interfaces.OCR;
 using ExpenseTrackerAPI.Application.Interfaces.User;
+using ExpenseTrackerAPI.Application.Options;
 using ExpenseTrackerAPI.Application.Services;
 using ExpenseTrackerAPI.Application.Services.Admin;
-using ExpenseTrackerAPI.Application.Services.AI;
 using ExpenseTrackerAPI.Application.Services.Auth;
-using ExpenseTrackerAPI.Application.Services.OCR;
+using ExpenseTrackerAPI.Infrastructure.Clients;
 using ExpenseTrackerAPI.Infrastructure.Data;
 using ExpenseTrackerAPI.Infrastructure.Services;
 using Hangfire;
@@ -94,7 +92,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ISettingsService, SettingsService>();
-builder.Services.AddScoped<ICategoryService, CategoryService>();
+builder.Services.AddScoped<IUserCategoryService, UserCategoryService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<ITransactionService, TransactionService>();
 
@@ -102,45 +100,38 @@ builder.Services.AddHttpClient<ICurrencyService, CurrencyService>();
 builder.Services.AddScoped<ILoanService, LoanService>();
 builder.Services.AddScoped<ILoanReminderService, LoanReminderService>();
 builder.Services.AddScoped<IBudgetService, BudgetService>();
+builder.Services.AddScoped<IDefaultBudgetService, DefaultBudgetService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
-//---OCR---
-builder.Services.AddHttpClient<IOcrService, OcrService>(client =>
-{
-    var ocrUrl = builder.Configuration["OCR_URL"] ?? "http://ocr:8002/";
-    client.BaseAddress = new Uri(ocrUrl);
-    client.Timeout = TimeSpan.FromMinutes(5);
-});
-builder.Services.AddScoped<IReceiptParserService, ReceiptParserService>();
-builder.Services.AddScoped<IReceiptProcessingService, ReceiptProcessingService>();
-builder.Services.AddScoped<IReceiptTransactionFlowService, ReceiptTransactionFlowService>();
+
+//---Forest---
+builder.Services.AddScoped<IForecastSurveyService,ForecastSurveyService>();
+builder.Services.AddScoped<IForecastDataService,ForecastDataService>();
+builder.Services.AddScoped<IForecastMetadataService,ForecastMetadataService>();
+builder.Services.AddScoped<IForecastAnalysisService,ForecastAnalysisService>();
+builder.Services.AddScoped<IForecastRecommendationEngine,ForecastRecommendationEngine>();
+builder.Services.AddScoped<IRecurringTransactionService,RecurringTransactionService>();
+builder.Services.AddScoped<IPlannedExpenseProvider,RecurringPlannedExpenseProvider>();
+builder.Services.AddHttpClient<IMlForecastClient,MlForecastClient>(
+    client =>
+    {
+        var baseUrl =
+            builder.Configuration["ai_url"]
+            ?? "http://localhost:8000/";
+
+        client.BaseAddress = new Uri(baseUrl);
+        client.Timeout = TimeSpan.FromSeconds(75);
+    });
+builder.Services.AddHostedService<RecurringTransactionReminderWorker>();
+builder.Services
+    .AddOptions<ForecastCategoryShareOptions>()
+    .BindConfiguration(ForecastCategoryShareOptions.SectionName)
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 //---Admin---
 builder.Services.AddScoped<IAdminDashboardService, AdminDashboardService>();
 builder.Services.AddScoped<IAdminUserService, AdminUserService>();
-builder.Services.AddScoped<IAdminCategoryService, AdminCategoryService>();
-
-//---AI---
-builder.Services.AddScoped<ICategoryPredictionService, CategoryPredictionService>();
-builder.Services.AddScoped<IPersonalCategoryRuleService, PersonalCategoryRuleService>();
-builder.Services.AddHttpClient<IGlobalCategoryMlService, GlobalCategoryMlService>(client =>
-{
-    var mlUrl = builder.Configuration["ML_URL"] ?? "http://ml:8001";
-    client.BaseAddress = new Uri(mlUrl);
-});
-builder.Services.AddHttpClient<ISemanticCategoryService, SemanticCategoryService>(client =>
-{
-    var semanticUrl = builder.Configuration["ML_URL"] ?? "http://ml:8001";
-    client.BaseAddress = new Uri(semanticUrl);
-});
-builder.Services.AddHttpClient<IAIReceiptParser, AIReceiptParser>((sp, client) =>
-{
-    var config = sp.GetRequiredService<IConfiguration>();
-    var apiKey = config["OpenAI:ApiKey"];
-
-    client.BaseAddress = new Uri("https://api.openai.com/");
-
-    client.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
-});
+builder.Services.AddScoped<IAdminCategoryTemplateService, AdminCategoryTemplateService>();
 
 //---Notification---
 builder.Services.AddScoped<INotificationService, NotificationService>();

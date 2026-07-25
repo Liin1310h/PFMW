@@ -23,7 +23,7 @@ public class AdminDashboardDto
     /// <summary>
     /// Theo dõi danh mục
     /// </summary>
-    public int SystemCategories { get; set; }
+    public int CategoryTemplates { get; set; }
     public int UserCategories { get; set; }
 
     public List<MonthlyStatDto> MonthlyUsers { get; set; } = new();

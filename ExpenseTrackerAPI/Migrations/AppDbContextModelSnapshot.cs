@@ -31,18 +31,26 @@ namespace ExpenseTrackerAPI.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("Balance")
-                        .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("Color")
-                        .HasColumnType("text");
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Currency")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Logo")
-                        .HasColumnType("text");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -51,56 +59,20 @@ namespace ExpenseTrackerAPI.Migrations
 
                     b.Property<string>("Type")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("UserId")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "Name")
-                        .IsUnique();
-
-                    b.ToTable("Accounts");
-                });
-
-            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.AuditLog", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("Action")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<int?>("ActorUserId")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Details")
-                        .HasColumnType("text");
-
-                    b.Property<string>("EntityId")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("EntityType")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<int?>("UserId")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
                     b.HasIndex("UserId");
 
-                    b.ToTable("AuditLog");
+                    b.ToTable("Accounts");
                 });
 
             modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.Budget", b =>
@@ -111,47 +83,64 @@ namespace ExpenseTrackerAPI.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("AggregationMode")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<decimal>("Amount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
-
-                    b.Property<int>("CategoryId")
-                        .HasColumnType("integer");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Currency")
                         .IsRequired()
-                        .HasMaxLength(5)
-                        .HasColumnType("character varying(5)");
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
 
-                    b.Property<string>("Month")
-                        .IsRequired()
-                        .HasMaxLength(7)
-                        .HasColumnType("character varying(7)");
+                    b.Property<bool>("IsAutoAllocated")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
-                    b.Property<decimal>("Spent")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                    b.Property<bool>("IsCustomized")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
-                    b.Property<DateTime>("UpdatedAt")
+                    b.Property<DateOnly>("PeriodStart")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("UserId")
+                    b.Property<int>("UserCategoryId")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CategoryId");
+                    b.HasIndex("PeriodStart");
 
-                    b.HasIndex("UserId", "CategoryId", "Month")
+                    b.HasIndex("PeriodStart", "AggregationMode");
+
+                    b.HasIndex("UserCategoryId", "PeriodStart")
                         .IsUnique();
 
-                    b.ToTable("Budgets");
+                    b.ToTable("Budgets", t =>
+                        {
+                            t.HasCheckConstraint("CK_Budgets_AggregationMode", "\"AggregationMode\" IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("CK_Budgets_Amount", "\"Amount\" >= 0");
+
+                            t.HasCheckConstraint("CK_Budgets_PeriodStart_FirstDay", "EXTRACT(DAY FROM \"PeriodStart\") = 1");
+                        });
                 });
 
-            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.Category", b =>
+            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.CategoryTemplate", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -159,10 +148,18 @@ namespace ExpenseTrackerAPI.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<string>("Color")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Description")
                         .HasMaxLength(500)
@@ -173,59 +170,114 @@ namespace ExpenseTrackerAPI.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
-                    b.Property<string>("Keywords")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsFallback")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<int?>("UserId")
+                    b.Property<int?>("ParentTemplateId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SpendingPriority")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("ParentTemplateId")
+                        .IsUnique()
+                        .HasFilter("\"IsFallback\" = TRUE");
+
+                    b.HasIndex("ParentTemplateId", "SortOrder");
+
+                    b.ToTable("CategoryTemplates", t =>
+                        {
+                            t.HasCheckConstraint("CK_CategoryTemplates_FallbackHasParent", "\"IsFallback\" = FALSE OR \"ParentTemplateId\" IS NOT NULL");
+                        });
+                });
+
+            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.DefaultBudget", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AggregationMode")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateOnly>("EffectiveFromMonth")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveToMonth")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsAutoAllocated")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("UserCategoryId")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserCategoryId")
+                        .IsUnique()
+                        .HasFilter("\"EffectiveToMonth\" IS NULL");
 
-                    b.ToTable("Categories");
+                    b.HasIndex("EffectiveFromMonth", "EffectiveToMonth");
 
-                    b.HasData(
-                        new
+                    b.HasIndex("UserCategoryId", "EffectiveFromMonth")
+                        .IsUnique();
+
+                    b.HasIndex("UserCategoryId", "EffectiveFromMonth", "EffectiveToMonth");
+
+                    b.ToTable("DefaultBudgets", t =>
                         {
-                            Id = 1,
-                            Color = "#FF5733",
-                            Icon = "Utensils",
-                            Name = "Ăn uống"
-                        },
-                        new
-                        {
-                            Id = 2,
-                            Color = "#33FF57",
-                            Icon = "Car",
-                            Name = "Di chuyển"
-                        },
-                        new
-                        {
-                            Id = 3,
-                            Color = "#3357FF",
-                            Icon = "ShoppingBag",
-                            Name = "Mua sắm"
-                        },
-                        new
-                        {
-                            Id = 4,
-                            Color = "#22c55e",
-                            Icon = "Gamepad2",
-                            Name = "Giải trí"
-                        },
-                        new
-                        {
-                            Id = 5,
-                            Color = "#2563eb",
-                            Icon = "Receipt",
-                            Name = "Hoá đơn"
+                            t.HasCheckConstraint("CK_DefaultBudgets_AggregationMode", "\"AggregationMode\" IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("CK_DefaultBudgets_Amount", "\"Amount\" >= 0");
+
+                            t.HasCheckConstraint("CK_DefaultBudgets_EffectivePeriod", "\"EffectiveToMonth\" IS NULL OR \"EffectiveToMonth\" >= \"EffectiveFromMonth\"");
+
+                            t.HasCheckConstraint("CK_DefaultBudgets_FromMonth_FirstDay", "EXTRACT(DAY FROM \"EffectiveFromMonth\") = 1");
+
+                            t.HasCheckConstraint("CK_DefaultBudgets_ToMonth_FirstDay", "\"EffectiveToMonth\" IS NULL OR EXTRACT(DAY FROM \"EffectiveToMonth\") = 1");
                         });
                 });
 
@@ -384,45 +436,6 @@ namespace ExpenseTrackerAPI.Migrations
                     b.ToTable("Notifications");
                 });
 
-            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.PersonalCategoryRule", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("CategoryId")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("Count")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Keyword")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<DateTime>("LastUsedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("Type")
-                        .HasMaxLength(20)
-                        .HasColumnType("integer");
-
-                    b.Property<int>("UserId")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CategoryId");
-
-                    b.HasIndex("UserId", "Type", "Keyword", "CategoryId")
-                        .IsUnique();
-
-                    b.ToTable("PersonalCategoryRules");
-                });
-
             modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.PushSubscriptionEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -456,7 +469,7 @@ namespace ExpenseTrackerAPI.Migrations
                     b.ToTable("PushSubscriptions");
                 });
 
-            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.ReceiptJobResult", b =>
+            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.RecurringTransaction", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -464,26 +477,86 @@ namespace ExpenseTrackerAPI.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("AccountId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Error")
-                        .HasColumnType("text");
-
-                    b.Property<string>("JobId")
+                    b.Property<string>("Currency")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
 
-                    b.Property<string>("Status")
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Frequency")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Interval")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("IsReminderEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateOnly>("NextOccurrenceDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("UserCategoryId")
+                        .HasColumnType("integer");
 
                     b.Property<int>("UserId")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
 
-                    b.ToTable("ReceiptJobResults");
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("UserCategoryId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "IsActive", "NextOccurrenceDate");
+
+                    b.ToTable("RecurringTransactions", t =>
+                        {
+                            t.HasCheckConstraint("CK_RecurringTransactions_Amount", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_RecurringTransactions_EndDate", "\"EndDate\" IS NULL OR \"EndDate\" >= \"StartDate\"");
+
+                            t.HasCheckConstraint("CK_RecurringTransactions_Frequency", "\"Frequency\" IN (1, 2, 3, 4)");
+
+                            t.HasCheckConstraint("CK_RecurringTransactions_Interval", "\"Interval\" >= 1");
+
+                            t.HasCheckConstraint("CK_RecurringTransactions_NextOccurrence", "\"NextOccurrenceDate\" >= \"StartDate\"");
+                        });
                 });
 
             modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.RepaymentSchedule", b =>
@@ -585,22 +658,15 @@ namespace ExpenseTrackerAPI.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("Amount")
-                        .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("BalanceAfter")
-                        .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("BalanceBefore")
-                        .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<int?>("CategoryId")
-                        .HasColumnType("integer");
-
                     b.Property<decimal?>("ConvertedAmount")
-                        .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("ConvertedCurrency")
@@ -612,6 +678,9 @@ namespace ExpenseTrackerAPI.Migrations
                         .HasMaxLength(5)
                         .HasColumnType("character varying(5)");
 
+                    b.Property<int>("ForecastTreatment")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("FromAccountId")
                         .HasColumnType("integer");
 
@@ -620,7 +689,8 @@ namespace ExpenseTrackerAPI.Migrations
 
                     b.Property<string>("Note")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<int?>("ToAccountId")
                         .HasColumnType("integer");
@@ -629,7 +699,9 @@ namespace ExpenseTrackerAPI.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Type")
-                        .HasMaxLength(20)
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("UserCategoryId")
                         .HasColumnType("integer");
 
                     b.Property<int>("UserId")
@@ -637,13 +709,15 @@ namespace ExpenseTrackerAPI.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CategoryId");
-
                     b.HasIndex("FromAccountId");
 
                     b.HasIndex("LoanId");
 
                     b.HasIndex("ToAccountId");
+
+                    b.HasIndex("TransactionDate");
+
+                    b.HasIndex("UserCategoryId");
 
                     b.HasIndex("UserId");
 
@@ -720,6 +794,132 @@ namespace ExpenseTrackerAPI.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.UserCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Icon")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsFallback")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("ParentCategoryId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SpendingPriority")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentCategoryId")
+                        .IsUnique()
+                        .HasFilter("\"IsFallback\" = TRUE");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ParentCategoryId", "SortOrder");
+
+                    b.HasIndex("UserId", "NormalizedName")
+                        .IsUnique()
+                        .HasFilter("\"ParentCategoryId\" IS NULL");
+
+                    b.HasIndex("UserId", "ParentCategoryId", "NormalizedName")
+                        .IsUnique()
+                        .HasFilter("\"ParentCategoryId\" IS NOT NULL");
+
+                    b.ToTable("UserCategories", t =>
+                        {
+                            t.HasCheckConstraint("CK_UserCategories_FallbackHasParent", "\"IsFallback\" = FALSE OR \"ParentCategoryId\" IS NOT NULL");
+                        });
+                });
+
+            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.UserForecastProfile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ActiveSpendingDaysPerWeek")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("MonthlyVariableBudget")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime?>("SurveyCompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("WeekendMultiplier")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("UserForecastProfiles", (string)null);
+                });
+
             modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.UserSetting", b =>
                 {
                     b.Property<int>("Id")
@@ -762,43 +962,42 @@ namespace ExpenseTrackerAPI.Migrations
                     b.HasOne("ExpenseTrackerAPI.Domain.Entities.User", "User")
                         .WithMany("Accounts")
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("User");
-                });
-
-            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.AuditLog", b =>
-                {
-                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.User", null)
-                        .WithMany("AuditLogs")
-                        .HasForeignKey("UserId");
                 });
 
             modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.Budget", b =>
                 {
-                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.Category", "Category")
-                        .WithMany()
-                        .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.User", null)
+                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.UserCategory", "UserCategory")
                         .WithMany("Budgets")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasForeignKey("UserCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.Navigation("Category");
+                    b.Navigation("UserCategory");
                 });
 
-            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.Category", b =>
+            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.CategoryTemplate", b =>
                 {
-                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.User", "User")
-                        .WithMany("Categories")
-                        .HasForeignKey("UserId");
+                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.CategoryTemplate", "ParentTemplate")
+                        .WithMany("Children")
+                        .HasForeignKey("ParentTemplateId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
-                    b.Navigation("User");
+                    b.Navigation("ParentTemplate");
+                });
+
+            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.DefaultBudget", b =>
+                {
+                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.UserCategory", "UserCategory")
+                        .WithMany("DefaultBudgets")
+                        .HasForeignKey("UserCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("UserCategory");
                 });
 
             modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.Loan", b =>
@@ -823,25 +1022,6 @@ namespace ExpenseTrackerAPI.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.PersonalCategoryRule", b =>
-                {
-                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.Category", "Category")
-                        .WithMany()
-                        .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Category");
-
-                    b.Navigation("User");
-                });
-
             modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.PushSubscriptionEntity", b =>
                 {
                     b.HasOne("ExpenseTrackerAPI.Domain.Entities.User", "User")
@@ -853,107 +1033,31 @@ namespace ExpenseTrackerAPI.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.ReceiptJobResult", b =>
+            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.RecurringTransaction", b =>
                 {
-                    b.OwnsOne("ExpenseTrackerAPI.Application.DTOs.Ocr.ReceiptTransactionPreviewDataDto", "Data", b1 =>
-                        {
-                            b1.Property<int>("ReceiptJobResultId")
-                                .HasColumnType("integer");
+                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
-                            b1.Property<string>("Currency")
-                                .IsRequired()
-                                .HasColumnType("text");
+                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.UserCategory", "UserCategory")
+                        .WithMany()
+                        .HasForeignKey("UserCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
-                            b1.Property<string>("Merchant")
-                                .HasColumnType("text");
+                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
-                            b1.Property<double>("OcrConfidence")
-                                .HasColumnType("double precision");
+                    b.Navigation("Account");
 
-                            b1.Property<double>("ParseConfidence")
-                                .HasColumnType("double precision");
+                    b.Navigation("User");
 
-                            b1.Property<string>("RawText")
-                                .HasColumnType("text");
-
-                            b1.Property<decimal?>("TotalAmount")
-                                .HasColumnType("numeric");
-
-                            b1.Property<DateTime?>("TransactionDate")
-                                .HasColumnType("timestamp with time zone");
-
-                            b1.HasKey("ReceiptJobResultId");
-
-                            b1.ToTable("ReceiptJobResults");
-
-                            b1.ToJson("Data");
-
-                            b1.WithOwner()
-                                .HasForeignKey("ReceiptJobResultId");
-
-                            b1.OwnsMany("ExpenseTrackerAPI.Application.DTOs.Ocr.ReceiptTransactionPreviewDto", "Transactions", b2 =>
-                                {
-                                    b2.Property<int>("ReceiptTransactionPreviewDataDtoReceiptJobResultId")
-                                        .HasColumnType("integer");
-
-                                    b2.Property<int>("Id")
-                                        .ValueGeneratedOnAdd()
-                                        .HasColumnType("integer");
-
-                                    b2.Property<decimal>("Amount")
-                                        .HasColumnType("numeric");
-
-                                    b2.Property<double?>("CategoryConfidence")
-                                        .HasColumnType("double precision");
-
-                                    b2.Property<int?>("CategoryId")
-                                        .HasColumnType("integer");
-
-                                    b2.Property<string>("CategoryName")
-                                        .HasColumnType("text");
-
-                                    b2.Property<string>("Currency")
-                                        .IsRequired()
-                                        .HasColumnType("text");
-
-                                    b2.Property<string>("Merchant")
-                                        .HasColumnType("text");
-
-                                    b2.Property<string>("Note")
-                                        .IsRequired()
-                                        .HasColumnType("text");
-
-                                    b2.Property<decimal?>("Quantity")
-                                        .HasColumnType("numeric");
-
-                                    b2.Property<bool>("Selected")
-                                        .HasColumnType("boolean");
-
-                                    b2.Property<string>("TempId")
-                                        .IsRequired()
-                                        .HasColumnType("text");
-
-                                    b2.Property<DateTime>("TransactionDate")
-                                        .HasColumnType("timestamp with time zone");
-
-                                    b2.Property<int>("Type")
-                                        .HasColumnType("integer");
-
-                                    b2.Property<decimal?>("UnitPrice")
-                                        .HasColumnType("numeric");
-
-                                    b2.HasKey("ReceiptTransactionPreviewDataDtoReceiptJobResultId", "Id");
-
-                                    b2.ToTable("ReceiptJobResults");
-
-                                    b2.WithOwner()
-                                        .HasForeignKey("ReceiptTransactionPreviewDataDtoReceiptJobResultId");
-                                });
-
-                            b1.Navigation("Transactions");
-                        });
-
-                    b.Navigation("Data");
+                    b.Navigation("UserCategory");
                 });
 
             modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.RepaymentSchedule", b =>
@@ -969,10 +1073,6 @@ namespace ExpenseTrackerAPI.Migrations
 
             modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.Transaction", b =>
                 {
-                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.Category", "Category")
-                        .WithMany("Transactions")
-                        .HasForeignKey("CategoryId");
-
                     b.HasOne("ExpenseTrackerAPI.Domain.Entities.Account", "FromAccount")
                         .WithMany("TransactionsFrom")
                         .HasForeignKey("FromAccountId")
@@ -988,13 +1088,16 @@ namespace ExpenseTrackerAPI.Migrations
                         .HasForeignKey("ToAccountId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.User", "User")
+                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.UserCategory", "UserCategory")
                         .WithMany("Transactions")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("UserCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
-                    b.Navigation("Category");
+                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.Navigation("FromAccount");
 
@@ -1003,6 +1106,8 @@ namespace ExpenseTrackerAPI.Migrations
                     b.Navigation("ToAccount");
 
                     b.Navigation("User");
+
+                    b.Navigation("UserCategory");
                 });
 
             modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.TransactionImage", b =>
@@ -1014,6 +1119,35 @@ namespace ExpenseTrackerAPI.Migrations
                         .IsRequired();
 
                     b.Navigation("Transaction");
+                });
+
+            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.UserCategory", b =>
+                {
+                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.UserCategory", "ParentCategory")
+                        .WithMany("Children")
+                        .HasForeignKey("ParentCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.User", "User")
+                        .WithMany("UserCategories")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ParentCategory");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.UserForecastProfile", b =>
+                {
+                    b.HasOne("ExpenseTrackerAPI.Domain.Entities.User", "User")
+                        .WithOne("ForecastProfile")
+                        .HasForeignKey("ExpenseTrackerAPI.Domain.Entities.UserForecastProfile", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.UserSetting", b =>
@@ -1034,9 +1168,9 @@ namespace ExpenseTrackerAPI.Migrations
                     b.Navigation("TransactionsTo");
                 });
 
-            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.Category", b =>
+            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.CategoryTemplate", b =>
                 {
-                    b.Navigation("Transactions");
+                    b.Navigation("Children");
                 });
 
             modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.Loan", b =>
@@ -1055,13 +1189,20 @@ namespace ExpenseTrackerAPI.Migrations
                 {
                     b.Navigation("Accounts");
 
-                    b.Navigation("AuditLogs");
-
-                    b.Navigation("Budgets");
-
-                    b.Navigation("Categories");
+                    b.Navigation("ForecastProfile");
 
                     b.Navigation("Loans");
+
+                    b.Navigation("UserCategories");
+                });
+
+            modelBuilder.Entity("ExpenseTrackerAPI.Domain.Entities.UserCategory", b =>
+                {
+                    b.Navigation("Budgets");
+
+                    b.Navigation("Children");
+
+                    b.Navigation("DefaultBudgets");
 
                     b.Navigation("Transactions");
                 });

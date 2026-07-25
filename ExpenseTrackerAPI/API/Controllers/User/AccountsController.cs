@@ -1,10 +1,10 @@
-
 using System.Security.Claims;
 using ExpenseTrackerAPI.Domain.Entities;
 using ExpenseTrackerAPI.Application.Interfaces.User;
-
+using ExpenseTrackerAPI.Application.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+
 namespace ExpenseTrackerAPI.API.Controllers.User;
 
 [Authorize]
@@ -13,15 +13,25 @@ namespace ExpenseTrackerAPI.API.Controllers.User;
 public class AccountsController : ControllerBase
 {
     private readonly IAccountService _accountService;
-    public AccountsController(IAccountService accountService) => _accountService = accountService;
 
-    private int GetUserId() => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0");
-    [HttpGet]
-    public async Task<ActionResult> GetAccounts()
+    public AccountsController(IAccountService accountService)
+        => _accountService = accountService;
+
+    private int GetUserId()
+        => int.Parse(
+            User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0");
+
+   [HttpGet]
+    public async Task<ActionResult<AccountsResponseDto>> GetAccounts(
+        [FromQuery] bool includeArchived = false)
     {
         try
         {
-            var accounts = await _accountService.GetAccountsByUserIdAsync(GetUserId());
+            var accounts =
+                await _accountService.GetAccountsByUserIdAsync(
+                    GetUserId(),
+                    includeArchived);
+
             return Ok(accounts);
         }
         catch (Exception ex)
@@ -35,10 +45,16 @@ public class AccountsController : ControllerBase
     {
         try
         {
-            var account = await _accountService.GetAccountByIdAsync(id, GetUserId());
+            var account =
+                await _accountService.GetAccountByIdAsync(
+                    id,
+                    GetUserId());
 
             if (account == null)
-                return NotFound("Không tìm thấy tài khoản hoặc bạn không có quyền.");
+            {
+                return NotFound(
+                    "Không tìm thấy tài khoản hoặc bạn không có quyền.");
+            }
 
             return Ok(account);
         }
@@ -49,11 +65,16 @@ public class AccountsController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<ActionResult<Account>> PostAccount(Account account)
+    public async Task<ActionResult<Account>> PostAccount(
+        CreateAccountRequest request)
     {
         try
         {
-            var result = await _accountService.CreateAccountAsync(account, GetUserId());
+            var result =
+                await _accountService.CreateAccountAsync(
+                    request,
+                    GetUserId());
+
             return Ok(result);
         }
         catch (Exception ex)
@@ -63,12 +84,60 @@ public class AccountsController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    public async Task<ActionResult<Account>> PutAccount(int id, Account account)
+    public async Task<ActionResult<Account>> PutAccount(
+        int id,
+        Account account)
     {
         try
         {
-            await _accountService.UpdateAccountAsync(id, account, GetUserId());
+            await _accountService.UpdateAccountAsync(
+                id,
+                account,
+                GetUserId());
+
             return NoContent();
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPatch("{id}/archive")]
+    public async Task<IActionResult> ArchiveAccount(int id)
+    {
+        try
+        {
+            await _accountService.ArchiveAccountAsync(
+                id,
+                GetUserId());
+
+            return NoContent();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPatch("{id}/restore")]
+    public async Task<IActionResult> RestoreAccount(int id)
+    {
+        try
+        {
+            await _accountService.RestoreAccountAsync(
+                id,
+                GetUserId());
+
+            return NoContent();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(ex.Message);
         }
         catch (Exception ex)
         {
@@ -81,7 +150,10 @@ public class AccountsController : ControllerBase
     {
         try
         {
-            await _accountService.DeleteAccountAsync(id, GetUserId());
+            await _accountService.DeleteAccountAsync(
+                id,
+                GetUserId());
+
             return NoContent();
         }
         catch (Exception ex)
@@ -89,5 +161,4 @@ public class AccountsController : ControllerBase
             return NotFound(ex.Message);
         }
     }
-
 }

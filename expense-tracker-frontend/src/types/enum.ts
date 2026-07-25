@@ -113,3 +113,22 @@ export const RepaymentScheduleStatus = {
 } as const;
 export type RepaymentScheduleStatus =
   (typeof RepaymentScheduleStatus)[keyof typeof RepaymentScheduleStatus];
+
+export const ForecastTreatment = {
+  Normal: 1,
+  RecurringKnown: 2,
+  Exceptional: 3,
+} as const;
+
+export type ForecastTreatment =
+  (typeof ForecastTreatment)[keyof typeof ForecastTreatment];
+
+export const SpendingPriority = {
+  Mandatory: 1,
+  Essential: 2,
+  Flexible: 3,
+  Discretionary: 4,
+} as const;
+
+export type SpendingPriority =
+  (typeof SpendingPriority)[keyof typeof SpendingPriority];

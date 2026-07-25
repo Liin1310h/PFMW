@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ExpenseTrackerAPI.Domain.Entities;
+using ExpenseTrackerAPI.Domain.Enums;
 
 namespace ExpenseTrackerAPI.Infrastructure.Data;
 
@@ -8,18 +9,21 @@ public class AppDbContext : DbContext
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
     public DbSet<User> Users { get; set; }
-    public DbSet<Category> Categories { get; set; }
+    public DbSet<CategoryTemplate> CategoryTemplates { get; set; }
+    public DbSet<UserCategory> UserCategories { get; set; }
     public DbSet<Account> Accounts { get; set; }
     public DbSet<Transaction> Transactions { get; set; }
     public DbSet<Loan> Loans { get; set; }
     public DbSet<RepaymentSchedule> RepaymentSchedules { get; set; }
     public DbSet<UserSetting> UserSettings { get; set; }
     public DbSet<Budget> Budgets { get; set; }
-    public DbSet<PersonalCategoryRule> PersonalCategoryRules { get; set; }
+    public DbSet<DefaultBudget> DefaultBudgets { get; set; }
     public DbSet<Notification> Notifications { get; set; }
     public DbSet<PushSubscriptionEntity> PushSubscriptions { get; set; }
     public DbSet<TransactionImage> TransactionImages { get; set; }
-    public DbSet<ReceiptJobResult> ReceiptJobResults { get; set; }
+    public DbSet<RecurringTransaction> RecurringTransactions { get; set; }
+    public DbSet<UserForecastProfile> UserForecastProfiles => Set<UserForecastProfile>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -27,28 +31,31 @@ public class AppDbContext : DbContext
         // --- Cấu hình Transaction ---
         modelBuilder.Entity<Transaction>(entity =>
         {
-            entity.HasOne(t => t.User)
-                  .WithMany(u => u.Transactions)
-                  .HasForeignKey(t => t.UserId)
-                  .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(x => x.UserId);
+            entity.HasIndex(x => x.FromAccountId);
+            entity.HasIndex(x => x.ToAccountId);
+            entity.HasIndex(x => x.UserCategoryId);
+            entity.HasIndex(x => x.TransactionDate);
 
-            // Tài khoản chuyển đi
-            entity.HasOne(t => t.FromAccount)
-                  .WithMany(a => a.TransactionsFrom)
-                  .HasForeignKey(t => t.FromAccountId)
-                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.FromAccount)
+                .WithMany(x => x.TransactionsFrom)
+                .HasForeignKey(x => x.FromAccountId)
+                .OnDelete(DeleteBehavior.Restrict);
 
-            // Tài khoản nhận/đích
-            entity.HasOne(t => t.ToAccount)
-                  .WithMany(a => a.TransactionsTo)
-                  .HasForeignKey(t => t.ToAccountId)
-                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.ToAccount)
+                .WithMany(x => x.TransactionsTo)
+                .HasForeignKey(x => x.ToAccountId)
+                .OnDelete(DeleteBehavior.Restrict);
 
-            // Định dạng tiền tệ
-            entity.Property(t => t.Amount).HasPrecision(18, 2);
-            entity.Property(t => t.ConvertedAmount).HasPrecision(18, 2);
-            entity.Property(t => t.BalanceBefore).HasPrecision(18, 2);
-            entity.Property(t => t.BalanceAfter).HasPrecision(18, 2);
+            entity.HasOne(x => x.UserCategory)
+                .WithMany(x => x.Transactions)
+                .HasForeignKey(x => x.UserCategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         // --- Cấu hình TransactionImage ---
@@ -63,6 +70,78 @@ public class AppDbContext : DbContext
                 .HasMaxLength(500)
                 .IsRequired();
         });
+
+        modelBuilder.Entity<RecurringTransaction>(entity =>
+        {
+            entity.Property(x => x.Name)
+                .HasMaxLength(100)
+                .IsRequired();
+
+            entity.Property(x => x.Amount)
+                .HasPrecision(18, 2);
+
+            entity.Property(x => x.Currency)
+                .HasMaxLength(10)
+                .IsRequired();
+
+            entity.Property(x => x.Note)
+                .HasMaxLength(500);
+
+            entity.Property(x => x.Interval)
+                .HasDefaultValue(1);
+
+            entity.Property(x => x.IsActive)
+                .HasDefaultValue(true);
+
+            entity.HasIndex(x => x.UserId);
+
+            entity.HasIndex(x => new
+            {
+                x.UserId,
+                x.IsActive,
+                x.NextOccurrenceDate
+            });
+
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.Account)
+                .WithMany()
+                .HasForeignKey(x => x.AccountId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.UserCategory)
+                .WithMany()
+                .HasForeignKey(x => x.UserCategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_RecurringTransactions_Amount",
+                    "\"Amount\" > 0");
+
+                table.HasCheckConstraint(
+                    "CK_RecurringTransactions_Frequency",
+                    "\"Frequency\" IN (1, 2, 3, 4)");
+
+                table.HasCheckConstraint(
+                    "CK_RecurringTransactions_Interval",
+                    "\"Interval\" >= 1");
+
+                table.HasCheckConstraint(
+                    "CK_RecurringTransactions_EndDate",
+                    "\"EndDate\" IS NULL OR \"EndDate\" >= \"StartDate\"");
+
+                table.HasCheckConstraint(
+                    "CK_RecurringTransactions_NextOccurrence",
+                    "\"NextOccurrenceDate\" >= \"StartDate\"");
+            });
+        });
+
+
         // --- Cấu hình Loan ---
         modelBuilder.Entity<Loan>(entity =>
         {
@@ -129,13 +208,13 @@ public class AppDbContext : DbContext
         // --- Account ---
         modelBuilder.Entity<Account>(entity =>
         {
-            entity.HasIndex(a => new { a.UserId, a.Name }).IsUnique();
-            entity.Property(a => a.Balance).HasPrecision(18, 2);
+            entity.HasIndex(x => x.UserId);
 
-            entity.HasOne(a => a.User)
-                  .WithMany(u => u.Accounts)
-                  .HasForeignKey(a => a.UserId)
-                  .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.User)
+                .WithMany(x => x.Accounts)
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
         });
 
         // --- User & Settings ---
@@ -152,44 +231,255 @@ public class AppDbContext : DbContext
             entity.Property(s => s.Theme).HasMaxLength(20);
         });
 
+        modelBuilder.Entity<UserForecastProfile>(
+            entity =>
+            {
+                entity.ToTable(
+                    "UserForecastProfiles");
+
+                entity.HasKey(
+                    profile => profile.Id);
+
+                entity.HasIndex(
+                        profile => profile.UserId)
+                    .IsUnique();
+
+                entity.Property(
+                        profile =>
+                            profile.MonthlyVariableBudget)
+                    .HasPrecision(18, 2);
+
+                entity.Property(
+                        profile =>
+                            profile.WeekendMultiplier)
+                    .HasPrecision(5, 2);
+
+                entity.HasOne(
+                        profile => profile.User)
+                    .WithOne(
+                        user => user.ForecastProfile)
+                    .HasForeignKey<UserForecastProfile>(
+                        profile => profile.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
         modelBuilder.Entity<Budget>(entity =>
         {
-            entity.HasIndex(b => new { b.UserId, b.CategoryId, b.Month }).IsUnique();
-            entity.Property(b => b.Amount)
+            entity.HasOne(x => x.UserCategory)
+                .WithMany(x => x.Budgets)
+                .HasForeignKey(x => x.UserCategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.Property(x => x.Amount)
                 .HasPrecision(18, 2);
 
-            entity.Property(b => b.Spent)
-                  .HasPrecision(18, 2);
+            entity.Property(x => x.Currency)
+                .HasMaxLength(10)
+                .IsRequired();
 
-            entity.Property(b => b.Month)
-                  .HasMaxLength(7)
-                  .IsRequired();
+            entity.Property(x => x.AggregationMode)
+                .HasDefaultValue(BudgetAggregationMode.Individual)
+                .ValueGeneratedNever();
 
-            entity.Property(b => b.Currency)
-                  .HasMaxLength(5)
-                  .IsRequired();
-        });
+            entity.Property(x => x.IsAutoAllocated)
+                .HasDefaultValue(false);
 
-        modelBuilder.Entity<PersonalCategoryRule>()
-            .HasIndex(x => new { x.UserId, x.Type, x.Keyword, x.CategoryId })
-            .IsUnique();
+            entity.Property(x => x.IsCustomized)
+                .HasDefaultValue(false);
 
-        modelBuilder.Entity<ReceiptJobResult>(entity =>
-        {
-            entity.OwnsOne(e => e.Data, b =>
+            // Mỗi danh mục chỉ có một ngân sách trong một tháng.
+            entity.HasIndex(x => new
+                {
+                    x.UserCategoryId,
+                    x.PeriodStart
+                })
+                .IsUnique();
+
+            entity.HasIndex(x => x.PeriodStart);
+
+            entity.HasIndex(x => new
+                {
+                    x.PeriodStart,
+                    x.AggregationMode
+                });
+
+            entity.ToTable(table =>
             {
-                b.ToJson();
-                b.OwnsMany(d => d.Transactions);
+                table.HasCheckConstraint(
+                    "CK_Budgets_Amount",
+                    "\"Amount\" >= 0"
+                );
+
+                table.HasCheckConstraint(
+                    "CK_Budgets_PeriodStart_FirstDay",
+                    "EXTRACT(DAY FROM \"PeriodStart\") = 1"
+                );
+
+                table.HasCheckConstraint(
+                    "CK_Budgets_AggregationMode",
+                    "\"AggregationMode\" IN (1, 2, 3)"
+                );
             });
         });
-        // --- Dữ liệu Category mặc định ---
-        modelBuilder.Entity<Category>().HasData(
-            new Category { Id = 1, Name = "Ăn uống", Icon = "Utensils", Color = "#FF5733", UserId = null },
-            new Category { Id = 2, Name = "Di chuyển", Icon = "Car", Color = "#33FF57", UserId = null },
-            new Category { Id = 3, Name = "Mua sắm", Icon = "ShoppingBag", Color = "#3357FF", UserId = null },
-            new Category { Id = 4, Name = "Giải trí", Icon = "Gamepad2", Color = "#22c55e", UserId = null },
-            new Category { Id = 5, Name = "Hoá đơn", Icon = "Receipt", Color = "#2563eb", UserId = null }
-        );
+
+        modelBuilder.Entity<DefaultBudget>(entity =>
+        {
+            entity.HasOne(x => x.UserCategory)
+                .WithMany(x => x.DefaultBudgets)
+                .HasForeignKey(x => x.UserCategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.Property(x => x.Amount)
+                .HasPrecision(18, 2);
+
+            entity.Property(x => x.Currency)
+                .HasMaxLength(10)
+                .IsRequired();
+
+           entity.Property(x => x.AggregationMode)
+                .HasDefaultValue(
+                    BudgetAggregationMode.Individual)
+                .ValueGeneratedNever();
+
+            entity.Property(x => x.IsAutoAllocated)
+                .HasDefaultValue(false);
+
+            // Không cho cùng một danh mục có hai cấu hình
+            // bắt đầu từ cùng một tháng.
+            entity.HasIndex(x => new
+                {
+                    x.UserCategoryId,
+                    x.EffectiveFromMonth
+                })
+                .IsUnique();
+
+            // Mỗi danh mục chỉ có tối đa một cấu hình
+            // chưa xác định tháng kết thúc.
+            entity.HasIndex(x => x.UserCategoryId)
+                .HasFilter("\"EffectiveToMonth\" IS NULL")
+                .IsUnique();
+
+            entity.HasIndex(x => new
+                {
+                    x.UserCategoryId,
+                    x.EffectiveFromMonth,
+                    x.EffectiveToMonth
+                });
+
+            entity.HasIndex(x => new
+                {
+                    x.EffectiveFromMonth,
+                    x.EffectiveToMonth
+                });
+
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_DefaultBudgets_Amount",
+                    "\"Amount\" >= 0"
+                );
+
+                table.HasCheckConstraint(
+                    "CK_DefaultBudgets_EffectivePeriod",
+                    "\"EffectiveToMonth\" IS NULL " +
+                    "OR \"EffectiveToMonth\" >= \"EffectiveFromMonth\""
+                );
+
+                table.HasCheckConstraint(
+                    "CK_DefaultBudgets_FromMonth_FirstDay",
+                    "EXTRACT(DAY FROM \"EffectiveFromMonth\") = 1"
+                );
+
+                table.HasCheckConstraint(
+                    "CK_DefaultBudgets_ToMonth_FirstDay",
+                    "\"EffectiveToMonth\" IS NULL " +
+                    "OR EXTRACT(DAY FROM \"EffectiveToMonth\") = 1"
+                );
+
+                table.HasCheckConstraint(
+                    "CK_DefaultBudgets_AggregationMode",
+                    "\"AggregationMode\" IN (1, 2, 3)"
+                );
+            });
+        });
+
+        modelBuilder.Entity<CategoryTemplate>(entity =>
+        {
+            entity.HasIndex(x => x.Code)
+                .IsUnique();
+
+            entity.HasIndex(x => new
+                {
+                    x.ParentTemplateId,
+                    x.SortOrder
+                });
+
+            entity.HasOne(x => x.ParentTemplate)
+                .WithMany(x => x.Children)
+                .HasForeignKey(x => x.ParentTemplateId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => x.ParentTemplateId)
+                .HasFilter("\"IsFallback\" = TRUE")
+                .IsUnique();
+            
+            entity.ToTable(table =>
+                {
+                    table.HasCheckConstraint(
+                        "CK_CategoryTemplates_FallbackHasParent",
+                        "\"IsFallback\" = FALSE OR \"ParentTemplateId\" IS NOT NULL"
+                    );
+                });
+        });
+
+        modelBuilder.Entity<UserCategory>(entity =>
+        {
+            entity.HasIndex(x => x.UserId);
+            entity.HasIndex(x => new
+                {
+                    x.ParentCategoryId,
+                    x.SortOrder
+                });
+
+            entity.HasOne(x => x.User)
+                .WithMany(x => x.UserCategories)
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.ParentCategory)
+                .WithMany(x => x.Children)
+                .HasForeignKey(x => x.ParentCategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => x.ParentCategoryId)
+                .HasFilter("\"IsFallback\" = TRUE")
+                .IsUnique();
+
+            entity.HasIndex(x => new
+                {
+                    x.UserId,
+                    x.NormalizedName
+                })
+                .HasFilter("\"ParentCategoryId\" IS NULL")
+                .IsUnique();
+
+            entity.HasIndex(x => new
+                {
+                    x.UserId,
+                    x.ParentCategoryId,
+                    x.NormalizedName
+                })
+                .HasFilter("\"ParentCategoryId\" IS NOT NULL")
+                .IsUnique();
+            entity.ToTable(table =>
+                {
+                    table.HasCheckConstraint(
+                        "CK_UserCategories_FallbackHasParent",
+                        "\"IsFallback\" = FALSE OR \"ParentCategoryId\" IS NOT NULL"
+                    );
+                });
+
+        });
 
         modelBuilder.Entity<Notification>(entity =>
         {

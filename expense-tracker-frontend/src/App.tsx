@@ -27,6 +27,9 @@ import { useEffect } from "react";
 import { NotificationProvider } from "./context/NotificationContext";
 import AccountLockedModal from "./components/Auth/AccountLockedModal";
 import AccountUnlockedModal from "./components/Auth/AccountUnlockedModal";
+import RecurringTransactionsPage from "./pages/user/RecurringTransactionsPage";
+import ForecastSurveyPage from "./pages/user/ForecastSurveyPage";
+import ForecastSurveyGuard from "./components/Forecast/ForecastSurveyGuard";
 
 function NotificationScope() {
   return (
@@ -73,20 +76,27 @@ function App() {
         <Route path="/loading" element={<LayoutSkeleton />}></Route>
         <Route element={<ProtectedRoute />}>
           <Route element={<NotificationScope />}>
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/addExpense" element={<RecordPage />}></Route>
-            <Route path="/history" element={<History />}></Route>
-            <Route
-              path="/categoryManager"
-              element={<CategoryManagement />}
-            ></Route>
-            <Route
-              path="/accountManager"
-              element={<AccountManagement />}
-            ></Route>
-            <Route path="/budget" element={<BudgetPage />}></Route>
-            <Route path="/loan" element={<LoanPage />}></Route>
-            <Route path="/analytics" element={<Analytics />}></Route>
+            <Route path="/onboarding" element={<ForecastSurveyPage />} />
+            <Route element={<ForecastSurveyGuard />}>
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/addExpense" element={<RecordPage />}></Route>
+              <Route path="/history" element={<History />}></Route>
+              <Route
+                path="/categoryManager"
+                element={<CategoryManagement />}
+              ></Route>
+              <Route
+                path="/accountManager"
+                element={<AccountManagement />}
+              ></Route>
+              <Route path="/budget" element={<BudgetPage />}></Route>
+              <Route path="/loan" element={<LoanPage />}></Route>
+              <Route path="/analytics" element={<Analytics />}></Route>
+              <Route
+                path="/recurring-transactions"
+                element={<RecurringTransactionsPage />}
+              />
+            </Route>
           </Route>
         </Route>
 

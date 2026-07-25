@@ -142,7 +142,7 @@ export default function StatCard({
               ${
                 isSolid
                   ? "text-[#D6B56D] dark:text-[#9F4D2E]"
-                  : "text-[#6F8F72] dark:text-[#D6B56D]"
+                  : "text-black dark:text-[#D6B56D]"
               }
             `}
           >

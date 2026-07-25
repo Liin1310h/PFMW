@@ -1,196 +1,289 @@
-import { useEffect, useMemo, useState } from "react";
-import dayjs from "dayjs";
-import Layout from "../Layout";
-import { useTranslation } from "../../hook/useTranslation";
-import { useSettings } from "../../context/SettingsContext";
 import {
-  getBudgets,
-  upsertBudget,
-  deleteBudget,
-} from "../../services/budgetService";
-import { getCategories } from "../../services/categoriesService";
-import BudgetModal from "../../components/Budget/BudgetModal";
-import BudgetItem from "../../components/Budget/BudgetItem";
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+
+import dayjs from "dayjs";
+import toast from "react-hot-toast";
+
+import type {
+  BudgetDto,
+  BudgetModalData,
+  BudgetRow,
+  CreateDefaultBudgetRequest,
+} from "../../types/budget";
+
+import type { Category } from "../../types/category";
+
 import {
   ChevronLeft,
   ChevronRight,
-  Plus,
-  Target,
-  Wallet,
-  TriangleAlert,
-  Flame,
   CheckCircle2,
+  Flame,
+  Plus,
+  Settings2,
+  Target,
+  TriangleAlert,
+  Wallet,
 } from "lucide-react";
-import { formatMoney } from "../../utils/formatMoney";
-import toast from "react-hot-toast";
+
+import Layout from "../Layout";
 import LayoutSkeleton from "../LayoutSkeleton";
+
 import SearchInput from "../../components/Base/SearchInput";
-import type { Category } from "../../types/category";
+import BudgetItem from "../../components/Budget/BudgetItem";
+import BudgetModal from "../../components/Budget/BudgetModal";
+import DefaultBudgetModal from "../../components/Budget/DefaultBudgetModal";
 
-type SpendingMode = "saving" | "normal" | "flexible";
+import { useTranslation } from "../../hook/useTranslation";
+import { useSettings } from "../../context/SettingsContext";
 
-type BudgetRow = {
-  budgetId?: number;
-  categoryId: number;
-  categoryName: string;
-  categoryIcon: string;
-  categoryColor: string;
-  amount: number;
-  originalAmount: number;
-  spent: number;
-  remaining: number;
-  percent: number;
-  currency: string;
-  status: "no-budget" | "safe" | "warning" | "danger";
-};
+import {
+  deleteBudget,
+  getBudgets,
+  upsertBudget,
+} from "../../services/budgetService";
 
-const MODE_OPTIONS: {
-  value: SpendingMode;
-  labelVi: string;
-  labelEn: string;
-  multiplier: number;
-}[] = [
-  { value: "saving", labelVi: "Tiết kiệm", labelEn: "Saving", multiplier: 0.9 },
-  { value: "normal", labelVi: "Bình thường", labelEn: "Normal", multiplier: 1 },
-  {
-    value: "flexible",
-    labelVi: "Linh hoạt",
-    labelEn: "Flexible",
-    multiplier: 1.1,
-  },
-];
+import { createDefaultBudget } from "../../services/defaultBudgetService";
+
+import { getCategories } from "../../services/categoriesService";
+
+import { formatMoney } from "../../utils/formatMoney";
+import { getErrorMessage } from "../../utils/getErrorMessage";
 
 export default function BudgetPage() {
   const { t } = useTranslation();
-  const { language, currency } = useSettings();
 
-  const [budgets, setBudgets] = useState<any[]>([]);
+  const { language, currency: defaultCurrency } = useSettings();
+
+  const [budgets, setBudgets] = useState<BudgetDto[]>([]);
+
   const [categories, setCategories] = useState<Category[]>([]);
+
+  const [selectedBudget, setSelectedBudget] = useState<BudgetModalData | null>(
+    null,
+  );
+
   const [currentMonth, setCurrentMonth] = useState(dayjs());
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedBudget, setSelectedBudget] = useState<any>(null);
+
+  const [isDefaultBudgetModalOpen, setIsDefaultBudgetModalOpen] =
+    useState(false);
 
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [bulkApplying, setBulkApplying] = useState(false);
 
-  const [spendingMode, setSpendingMode] = useState<SpendingMode>("normal");
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const locale = language === "vi" ? "vi" : "en";
+
     dayjs.locale(locale);
-    setCurrentMonth((prev) => prev.locale(locale));
+
+    setCurrentMonth((previous) => previous.locale(locale));
   }, [language]);
 
-  const modeMultiplier =
-    MODE_OPTIONS.find((m) => m.value === spendingMode)?.multiplier ?? 1;
+  const month = useMemo(() => currentMonth.format("YYYY-MM"), [currentMonth]);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
+
     try {
-      const [budgetRes, categoryRes] = await Promise.all([
-        getBudgets(currentMonth.format("YYYY-MM")),
+      const [budgetData, categoryData] = await Promise.all([
+        getBudgets(month),
         getCategories(),
       ]);
 
-      setBudgets(budgetRes || []);
-      setCategories(categoryRes || []);
-    } catch (e) {
-      console.error("Lỗi load budget page", e);
+      setBudgets(Array.isArray(budgetData) ? budgetData : []);
+
+      setCategories(Array.isArray(categoryData) ? categoryData : []);
+    } catch (error) {
+      console.error("Load budget page error:", error);
+
       setBudgets([]);
       setCategories([]);
-      toast.error(t.error.general);
+
+      toast.error(getErrorMessage(error, t.error.general));
     } finally {
       setLoading(false);
     }
-  };
+  }, [month, t.error.general]);
 
   useEffect(() => {
-    fetchData();
-  }, [currentMonth]);
+    void fetchData();
+  }, [fetchData]);
 
+  /**
+   * Modal được phép chọn cả danh mục cha và danh mục con.
+   * Không loại bỏ danh mục cha như logic cũ.
+   */
+  const budgetCategories = useMemo(
+    () =>
+      categories
+        .filter((category) => category.type === 1 && !category.isArchived)
+        .sort((first, second) => {
+          const firstIsRoot = first.parentCategoryId === null;
+
+          const secondIsRoot = second.parentCategoryId === null;
+
+          if (firstIsRoot !== secondIsRoot) {
+            return firstIsRoot ? -1 : 1;
+          }
+
+          return first.name.localeCompare(
+            second.name,
+            language === "vi" ? "vi" : "en",
+          );
+        }),
+    [categories, language],
+  );
+
+  /**
+   * Trang chỉ hiển thị các ngân sách đang được theo dõi.
+   * Budget Amount = 0 là bản ghi tắt riêng trong tháng,
+   * không cần hiển thị cho người dùng.
+   */
   const rows = useMemo<BudgetRow[]>(() => {
-    return categories.map((cat) => {
-      const budget = budgets.find((b) => b.categoryId === cat.id);
+    return budgets
+      .filter((budget) => Number(budget.amount) > 0)
+      .map((budget) => {
+        const amount = Number(budget.amount);
 
-      const originalAmount = budget?.amount ?? 0;
-      const amount =
-        spendingMode === "normal"
-          ? originalAmount
-          : Math.round(originalAmount * modeMultiplier);
+        const spent = Number(budget.spent);
 
-      const spent = budget?.spent ?? 0;
-      const remaining = amount - spent;
-      const percent = amount > 0 ? (spent / amount) * 100 : 0;
-      const rowCurrency = budget?.currency ?? currency;
+        const remaining = Number(budget.remaining);
 
-      let status: BudgetRow["status"] = "no-budget";
-      if (amount > 0 && percent < 80) status = "safe";
-      else if (amount > 0 && percent <= 100) status = "warning";
-      else if (amount > 0 && percent > 100) status = "danger";
+        const percent = Number(budget.percentage);
 
-      return {
-        budgetId: budget?.id,
-        categoryId: cat.id,
-        categoryName: cat.name,
-        categoryIcon: cat.icon,
-        categoryColor: cat.color,
-        amount,
-        originalAmount,
-        spent,
-        remaining,
-        percent,
-        currency: rowCurrency,
-        status,
-      };
+        let status: BudgetRow["status"] = "safe";
+
+        if (percent > 100) {
+          status = "danger";
+        } else if (percent >= 80) {
+          status = "warning";
+        }
+
+        return {
+          budgetId: budget.id,
+
+          userCategoryId: budget.userCategoryId,
+
+          parentCategoryId: budget.parentCategoryId,
+
+          categoryName: budget.categoryName,
+
+          categoryIcon: budget.categoryIcon || "Tag",
+
+          categoryColor: budget.categoryColor || "#6F8F72",
+
+          amount,
+          originalAmount: amount,
+
+          spent,
+          remaining,
+          percent,
+
+          currency: budget.currency || defaultCurrency,
+
+          status,
+
+          isAutoAllocated: budget.isAutoAllocated,
+
+          canEdit: budget.canEdit,
+
+          canDelete: budget.canDelete,
+        };
+      });
+  }, [budgets, defaultCurrency]);
+
+  /**
+   * Nếu một nhánh có Budget cha, dùng Budget cha
+   * để tính tổng trang và không cộng lại Budget con.
+   *
+   * Nếu nhánh không có Budget cha, tổng được tính từ
+   * các Budget con đang tồn tại.
+   */
+  const summaryRows = useMemo(() => {
+    const budgetCategoryIds = new Set(rows.map((row) => row.userCategoryId));
+
+    return rows.filter((row) => {
+      if (row.parentCategoryId === null) {
+        return true;
+      }
+
+      return !budgetCategoryIds.has(row.parentCategoryId);
     });
-  }, [categories, budgets, spendingMode, modeMultiplier, currency]);
+  }, [rows]);
 
   const filteredRows = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+
     return rows
-      .filter((r) =>
-        r.categoryName.toLowerCase().includes(search.trim().toLowerCase()),
+      .filter((row) =>
+        row.categoryName.toLowerCase().includes(normalizedSearch),
       )
-      .sort((a, b) => {
+      .sort((first, second) => {
+        if (
+          first.parentCategoryId === null &&
+          second.parentCategoryId !== null
+        ) {
+          return -1;
+        }
+
+        if (
+          first.parentCategoryId !== null &&
+          second.parentCategoryId === null
+        ) {
+          return 1;
+        }
+
         const weight = {
           danger: 0,
           warning: 1,
           safe: 2,
           "no-budget": 3,
         };
-        if (weight[a.status] !== weight[b.status]) {
-          return weight[a.status] - weight[b.status];
+
+        if (weight[first.status] !== weight[second.status]) {
+          return weight[first.status] - weight[second.status];
         }
-        return a.categoryName.localeCompare(b.categoryName);
+
+        return first.categoryName.localeCompare(
+          second.categoryName,
+          language === "vi" ? "vi" : "en",
+        );
       });
-  }, [rows, search]);
+  }, [rows, search, language]);
 
   const totalBudget = useMemo(
-    () => rows.reduce((acc, r) => acc + r.amount, 0),
-    [rows],
+    () => summaryRows.reduce((total, row) => total + row.amount, 0),
+    [summaryRows],
   );
 
   const totalSpent = useMemo(
-    () => rows.reduce((acc, r) => acc + r.spent, 0),
-    [rows],
+    () => summaryRows.reduce((total, row) => total + row.spent, 0),
+    [summaryRows],
   );
 
   const totalRemaining = totalBudget - totalSpent;
+
   const totalPercent = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
 
   const warningCount = useMemo(
-    () => rows.filter((r) => r.status === "warning").length,
+    () => rows.filter((row) => row.status === "warning").length,
     [rows],
   );
 
   const dangerCount = useMemo(
-    () => rows.filter((r) => r.status === "danger").length,
+    () => rows.filter((row) => row.status === "danger").length,
     [rows],
   );
 
   const safeCount = useMemo(
-    () => rows.filter((r) => r.status === "safe").length,
+    () => rows.filter((row) => row.status === "safe").length,
     [rows],
   );
 
@@ -200,92 +293,118 @@ export default function BudgetPage() {
   };
 
   const handleEditClick = (row: BudgetRow) => {
-    const matchedBudget = budgets.find((b) => b.categoryId === row.categoryId);
+    if (!row.canEdit) {
+      return;
+    }
 
-    setSelectedBudget(
-      matchedBudget || {
-        categoryId: row.categoryId,
-        amount: row.originalAmount,
-        currency: row.currency,
-      },
+    const matchedBudget = budgets.find(
+      (budget) => budget.userCategoryId === row.userCategoryId,
     );
+
+    if (!matchedBudget) {
+      return;
+    }
+
+    const childAllocations = budgets
+      .filter(
+        (budget) =>
+          budget.parentCategoryId === matchedBudget.userCategoryId &&
+          Number(budget.amount) > 0,
+      )
+      .map((budget) => ({
+        userCategoryId: budget.userCategoryId,
+
+        amount: Number(budget.amount),
+      }));
+
+    setSelectedBudget({
+      id: matchedBudget.id,
+
+      userCategoryId: matchedBudget.userCategoryId,
+
+      amount: Number(matchedBudget.amount),
+
+      currency: matchedBudget.currency,
+
+      childAllocations:
+        childAllocations.length > 0 ? childAllocations : undefined,
+    });
+
     setIsModalOpen(true);
   };
 
-  const handleDeleteBudget = async (budgetId?: number) => {
-    if (!budgetId) {
-      toast.error(t.budget.noBudgetToDelete);
+  const handleDeleteBudget = async (row: BudgetRow) => {
+    if (!row.budgetId || !row.canDelete) {
       return;
     }
 
     try {
-      await deleteBudget(budgetId);
+      await deleteBudget(row.budgetId);
+
       toast.success(t.common.deleteSuccess);
-      fetchData();
-    } catch (err) {
-      console.error(err);
-      toast.error(t.error.general);
+
+      await fetchData();
+    } catch (error) {
+      console.error("Delete budget error:", error);
+
+      toast.error(getErrorMessage(error, t.error.general));
     }
   };
 
-  const handleSaveBudget = async ({
-    categoryId,
-    amount,
-    currency,
-  }: {
-    categoryId: number;
-    amount: number;
-    currency: string;
-  }) => {
+  const handleSaveBudget = async (data: BudgetModalData) => {
     try {
       await upsertBudget({
-        categoryId,
-        amount,
-        currency,
-        month: currentMonth.format("YYYY-MM"),
+        userCategoryId: data.userCategoryId,
+
+        amount: data.amount,
+
+        currency: data.currency,
+
+        month,
+
+        childAllocations: data.childAllocations,
       });
 
       toast.success(
         selectedBudget ? t.budget.successUpdate : t.budget.successAdd,
       );
+
       setIsModalOpen(false);
-      fetchData();
-    } catch (err) {
-      console.error("Lỗi lưu budget", err);
-      toast.error(t.error.general);
+      setSelectedBudget(null);
+
+      await fetchData();
+    } catch (error) {
+      console.error("Save budget error:", error);
+
+      toast.error(getErrorMessage(error, t.error.general));
     }
   };
 
-  const handleApplyMode = async () => {
-    const budgetsToApply = rows.filter((r) => r.originalAmount > 0);
-
-    if (budgetsToApply.length === 0) {
-      toast.error(t.budget.noBudgetToApply);
-      return;
-    }
-
+  const handleSaveDefaultBudgets = async (
+    requests: CreateDefaultBudgetRequest[],
+  ) => {
     try {
-      setBulkApplying(true);
+      /*
+       * Gọi tuần tự để backend có thể đồng bộ
+       * cấu trúc cha-con sau từng request.
+       */
+      for (const request of requests) {
+        await createDefaultBudget(request);
+      }
 
-      await Promise.all(
-        budgetsToApply.map((r) =>
-          upsertBudget({
-            categoryId: r.categoryId,
-            amount: r.amount,
-            currency: r.currency,
-            month: currentMonth.format("YYYY-MM"),
-          }),
-        ),
+      toast.success(
+        language === "vi"
+          ? "Đã lưu ngân sách mặc định."
+          : "Default budgets saved.",
       );
 
-      toast.success(t.budget.spendingModeApplied);
-      setSpendingMode("normal");
+      setIsDefaultBudgetModalOpen(false);
+
       await fetchData();
     } catch (error) {
-      console.error(error);
-      toast.error(t.error.general);
-    } finally {
-      setBulkApplying(false);
+      console.error("Save default budgets error:", error);
+
+      toast.error(getErrorMessage(error, t.error.general));
     }
   };
 
@@ -299,15 +418,17 @@ export default function BudgetPage() {
         ? "bg-[#D6B56D] shadow-[0_18px_45px_rgba(214,181,109,0.24)]"
         : "bg-[#263B2B] shadow-[0_18px_45px_rgba(38,59,43,0.24)]";
 
-  if (loading) return <LayoutSkeleton />;
+  if (loading) {
+    return <LayoutSkeleton />;
+  }
 
   return (
     <Layout>
       <div className="relative h-full w-full overflow-y-auto overflow-x-hidden pb-2 pr-1 scroll-smooth">
-        <div className="w-full max-w-screen-2xl mx-auto px-2 sm:px-4 space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-700">
+        <div className="mx-auto w-full max-w-screen-2xl space-y-5 px-2 animate-in fade-in slide-in-from-bottom-4 duration-700 sm:px-4">
+          {/* Header */}
           <div className="flex items-center justify-between gap-3">
-            {/* Search */}
-            <div className="flex-1 max-w-[180px] sm:max-w-[240px] md:max-w-xs">
+            <div className="max-w-xs flex-1">
               <SearchInput
                 value={search}
                 onChange={setSearch}
@@ -315,27 +436,30 @@ export default function BudgetPage() {
               />
             </div>
 
-            {/* Right actions */}
-            <div className="flex items-center gap-2 flex-shrink-0">
-              {/* Month picker */}
+            <div className="flex shrink-0 items-center gap-2">
+              {/* Month */}
               <div
-                className="flex items-center gap-1
-                bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-                text-[#263B2B] dark:text-[#F4E7C5]
-                p-1 rounded-2xl
+                className="flex items-center gap-1 rounded-2xl
+                border border-[#D6B56D]/40
+                bg-[#FFF9E8]/90 p-1
+                text-[#263B2B]
                 shadow-[0_10px_24px_rgba(38,59,43,0.06)]
-                border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10"
+                dark:border-[#F4E7C5]/10
+                dark:bg-[#263B2B]/70
+                dark:text-[#F4E7C5]"
               >
                 <button
+                  type="button"
                   onClick={() =>
                     setCurrentMonth(currentMonth.subtract(1, "month"))
                   }
-                  className="p-2 hover:bg-[#F4E7C5]/80 dark:hover:bg-[#F4E7C5]/10 rounded-xl transition-all active:scale-95"
+                  className="rounded-xl p-2 transition-all hover:bg-[#F4E7C5]/80 active:scale-95 dark:hover:bg-[#F4E7C5]/10"
                 >
                   <ChevronLeft size={16} />
                 </button>
 
-                <div
+                <button
+                  type="button"
                   onClick={() =>
                     (
                       document.getElementById(
@@ -343,221 +467,193 @@ export default function BudgetPage() {
                       ) as HTMLInputElement
                     )?.showPicker?.()
                   }
-                  className="px-2 py-2 text-xs sm:text-sm font-black cursor-pointer whitespace-nowrap text-[#263B2B] dark:text-[#F4E7C5]"
+                  className="whitespace-nowrap px-2 py-2 text-xs font-black sm:text-sm"
                 >
                   {currentMonth.format("MMM YYYY")}
-                </div>
+                </button>
 
                 <input
                   id="budget-month-picker"
                   type="month"
-                  value={currentMonth.format("YYYY-MM")}
-                  onChange={(e) =>
-                    e.target.value && setCurrentMonth(dayjs(e.target.value))
-                  }
-                  className="absolute opacity-0 pointer-events-none w-0 h-0"
+                  value={month}
+                  onChange={(event) => {
+                    if (event.target.value) {
+                      setCurrentMonth(dayjs(event.target.value));
+                    }
+                  }}
+                  className="pointer-events-none absolute h-0 w-0 opacity-0"
                 />
 
                 <button
+                  type="button"
                   onClick={() => setCurrentMonth(currentMonth.add(1, "month"))}
-                  className="p-2 hover:bg-[#F4E7C5]/80 dark:hover:bg-[#F4E7C5]/10 rounded-xl transition-all active:scale-95"
+                  className="rounded-xl p-2 transition-all hover:bg-[#F4E7C5]/80 active:scale-95 dark:hover:bg-[#F4E7C5]/10"
                 >
                   <ChevronRight size={16} />
                 </button>
               </div>
 
-              {/* Add button */}
+              {/* Default budget */}
               <button
+                type="button"
+                onClick={() => setIsDefaultBudgetModalOpen(true)}
+                className="flex items-center justify-center gap-2
+                rounded-2xl border border-[#D6B56D]/45
+                bg-[#FFF9E8] p-3
+                text-xs font-black
+                text-[#263B2B]
+                transition-all
+                hover:bg-[#F4E7C5]
+                active:scale-95
+                dark:border-[#F4E7C5]/10
+                dark:bg-[#263B2B]/70
+                dark:text-[#F4E7C5]"
+              >
+                <Settings2 size={16} />
+
+                <span className="hidden lg:inline">
+                  {language === "vi" ? "Ngân sách mặc định" : "Default budget"}
+                </span>
+              </button>
+
+              {/* Add */}
+              <button
+                type="button"
                 onClick={handleOpenAddModal}
-                className="flex items-center justify-center gap-1 p-3 sm:px-4
-                bg-[#C86B3C] hover:bg-[#9F4D2E]
-                text-[#FFF4D8] rounded-2xl
-                font-black text-xs uppercase tracking-wider
+                className="flex items-center justify-center gap-1
+                rounded-2xl bg-[#C86B3C]
+                p-3 text-xs font-black uppercase
+                tracking-wider text-[#FFF4D8]
                 shadow-[0_14px_32px_rgba(200,107,60,0.25)]
-                active:scale-95 transition-all"
+                transition-all hover:bg-[#9F4D2E]
+                active:scale-95 sm:px-4"
               >
                 <Plus size={16} strokeWidth={3} />
+
                 <span className="hidden sm:inline">{t.common.add}</span>
               </button>
             </div>
           </div>
 
+          {/* Summary */}
           <div
-            className={`relative overflow-hidden rounded-[2rem] p-5 lg:p-6 text-[#FFF4D8] ${summaryClass}`}
+            className={`relative overflow-hidden rounded-[2rem] p-5 text-[#FFF4D8] lg:p-6 ${summaryClass}`}
           >
             <div className="pointer-events-none absolute -top-20 -right-12 h-56 w-56 rounded-full bg-[#D6B56D]/22 blur-3xl" />
+
             <div className="pointer-events-none absolute -bottom-20 -left-12 h-56 w-56 rounded-full bg-[#C86B3C]/14 blur-3xl" />
 
-            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[1.4fr_.9fr] gap-4 items-stretch">
-              {/* LEFT */}
+            <div className="relative z-10 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[1.4fr_.9fr]">
               <div className="space-y-4">
                 <div className="flex items-center gap-4">
-                  <div className="w-11 h-11 rounded-2xl bg-[#FFF4D8]/15 flex items-center justify-center shrink-0">
-                    <Wallet size={20} className="text-[#FFF4D8]" />
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFF4D8]/15">
+                    <Wallet size={20} />
                   </div>
 
                   <div className="min-w-0">
                     <p className="text-[10px] font-black uppercase tracking-widest text-[#D6B56D]">
                       {t.budget.monthlyOverview}
                     </p>
-                    <p className="text-xl lg:text-2xl font-black tracking-tight truncate">
+
+                    <p className="truncate text-xl font-black tracking-tight lg:text-2xl">
                       {formatMoney(totalSpent)} / {formatMoney(totalBudget)}
                     </p>
                   </div>
                 </div>
 
                 <div>
-                  <div className="flex justify-between items-end mb-2">
+                  <div className="mb-2 flex items-end justify-between">
                     <span className="text-sm font-bold text-[#FFF4D8]/80">
                       {t.budget.budgetUsage}
                     </span>
-                    <span className="text-base lg:text-lg font-black">
+
+                    <span className="text-base font-black lg:text-lg">
                       {totalPercent.toFixed(0)}%
                     </span>
                   </div>
 
-                  <div className="h-3 bg-[#FFF4D8]/20 rounded-full overflow-hidden">
+                  <div className="h-3 overflow-hidden rounded-full bg-[#FFF4D8]/20">
                     <div
-                      className="h-full bg-[#FFF4D8] rounded-full transition-all duration-500"
-                      style={{ width: `${Math.min(totalPercent, 100)}%` }}
+                      className="h-full rounded-full bg-[#FFF4D8] transition-all duration-500"
+                      style={{
+                        width: `${Math.min(totalPercent, 100)}%`,
+                      }}
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
-                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-1 lg:gap-2 rounded-2xl bg-[#FFF4D8]/10 p-3 border border-[#FFF4D8]/10">
-                    <p className="text-[10px] uppercase text-[#FFF4D8]/70 font-bold">
-                      {t.common.budget}
-                    </p>
+                  <SummaryValue label={t.common.budget} value={totalBudget} />
 
-                    <p className="text-sm font-black break-words">
-                      {formatMoney(totalBudget)}
-                    </p>
-                  </div>
+                  <SummaryValue
+                    label={t.budget.spentLabel}
+                    value={totalSpent}
+                  />
 
-                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-1 lg:gap-2 rounded-2xl bg-[#FFF4D8]/10 p-3 border border-[#FFF4D8]/10">
-                    <p className="text-[10px] uppercase text-[#FFF4D8]/70 font-bold">
-                      {t.budget.spentLabel}
-                    </p>
-                    <p className="text-sm font-black break-words">
-                      {formatMoney(totalSpent)}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-1 lg:gap-2 rounded-2xl bg-[#FFF4D8]/10 p-3 border border-[#FFF4D8]/10">
-                    <p className="text-[10px] uppercase text-[#FFF4D8]/70 font-bold">
-                      {t.budget.remaining}
-                    </p>
-                    <p className="text-sm font-black break-words">
-                      {formatMoney(totalRemaining)}
-                    </p>
-                  </div>
+                  <SummaryValue
+                    label={t.budget.remaining}
+                    value={totalRemaining}
+                  />
                 </div>
               </div>
 
-              {/* RIGHT */}
-              <div className="grid grid-cols-3 lg:grid-cols-1 xl:grid-cols-3 gap-2 self-stretch">
-                <div className="rounded-2xl bg-[#FFF4D8]/10 border border-[#FFF4D8]/10 p-3 text-center flex flex-col justify-center">
-                  <TriangleAlert className="mx-auto mb-2" size={18} />
-                  <p className="text-[10px] uppercase text-[#FFF4D8]/70 font-bold">
-                    {t.budget.warning}
-                  </p>
-                  <p className="text-lg font-black mt-1">{warningCount}</p>
-                </div>
+              <div className="grid grid-cols-3 gap-2 self-stretch lg:grid-cols-1 xl:grid-cols-3">
+                <StatusCount
+                  icon={<TriangleAlert size={18} />}
+                  label={t.budget.warning}
+                  value={warningCount}
+                />
 
-                <div className="rounded-2xl bg-[#FFF4D8]/10 border border-[#FFF4D8]/10 p-3 text-center flex flex-col justify-center">
-                  <Flame className="mx-auto mb-2" size={18} />
-                  <p className="text-[10px] uppercase text-[#FFF4D8]/70 font-bold">
-                    {t.budget.exceeded}
-                  </p>
-                  <p className="text-lg font-black mt-1">{dangerCount}</p>
-                </div>
+                <StatusCount
+                  icon={<Flame size={18} />}
+                  label={t.budget.exceeded}
+                  value={dangerCount}
+                />
 
-                <div className="rounded-2xl bg-[#FFF4D8]/10 border border-[#FFF4D8]/10 p-3 text-center flex flex-col justify-center">
-                  <CheckCircle2 className="mx-auto mb-2" size={18} />
-                  <p className="text-[10px] uppercase text-[#FFF4D8]/70 font-bold">
-                    {t.budget.safe}
-                  </p>
-                  <p className="text-lg font-black mt-1">{safeCount}</p>
-                </div>
+                <StatusCount
+                  icon={<CheckCircle2 size={18} />}
+                  label={t.budget.safe}
+                  value={safeCount}
+                />
               </div>
             </div>
           </div>
 
-          <div>
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div>
-                <p className="text-lg font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                  {t.budget.spendingMode}
-                </p>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3">
-                <select
-                  value={spendingMode}
-                  onChange={(e) =>
-                    setSpendingMode(e.target.value as SpendingMode)
-                  }
-                  className="px-4 py-3 rounded-2xl
-                  bg-[#FFF9E8] dark:bg-[#263B2B]/70
-                  border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-                  text-sm font-bold text-[#263B2B] dark:text-[#F4E7C5]
-                  outline-none focus:ring-2 focus:ring-[#C86B3C]/30"
-                >
-                  {MODE_OPTIONS.map((mode) => (
-                    <option
-                      key={mode.value}
-                      value={mode.value}
-                      className="bg-[#FFF9E8] text-[#263B2B]"
-                    >
-                      {language === "vi" ? mode.labelVi : mode.labelEn}
-                    </option>
-                  ))}
-                </select>
-
-                <button
-                  onClick={handleApplyMode}
-                  disabled={bulkApplying || spendingMode === "normal"}
-                  className="px-4 py-3 rounded-2xl
-                  bg-[#6F8F72] hover:bg-[#55745A]
-                  text-[#FFF4D8]
-                  text-sm font-black uppercase tracking-wider
-                  disabled:opacity-50 disabled:cursor-not-allowed
-                  shadow-[0_14px_32px_rgba(111,143,114,0.22)]
-                  active:scale-95 transition-all"
-                >
-                  {bulkApplying ? t.budget.applying : t.budget.applyAll}
-                </button>
-              </div>
-            </div>
-          </div>
-
+          {/* Budget list */}
           <div
-            className="bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-            rounded-[2rem]
-            border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-            overflow-hidden
-            shadow-[0_18px_45px_rgba(38,59,43,0.08)]"
+            className="overflow-hidden rounded-[2rem]
+            border border-[#D6B56D]/40
+            bg-[#FFF9E8]/90
+            shadow-[0_18px_45px_rgba(38,59,43,0.08)]
+            dark:border-[#F4E7C5]/10
+            dark:bg-[#263B2B]/70"
           >
-            <div className="px-5 py-4 border-b border-[#D6B56D]/35 dark:border-[#F4E7C5]/10">
+            <div className="border-b border-[#D6B56D]/35 px-5 py-4 dark:border-[#F4E7C5]/10">
               <h2 className="text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
                 {t.budget.budgetByCategory}
               </h2>
             </div>
 
             {filteredRows.length === 0 ? (
-              <div className="py-20 flex flex-col items-center text-[#7A6F45] dark:text-[#D6B56D]">
+              <div className="flex flex-col items-center py-20 text-[#7A6F45] dark:text-[#D6B56D]">
                 <Target size={32} className="mb-3 opacity-50" />
-                {t.budget.noData}
+
+                <p className="text-sm font-bold">
+                  {search.trim()
+                    ? t.budget.noData
+                    : language === "vi"
+                      ? "Chưa có ngân sách trong tháng này."
+                      : "No budgets for this month."}
+                </p>
               </div>
             ) : (
               <div className="divide-y divide-[#D6B56D]/30 dark:divide-[#F4E7C5]/10">
                 {filteredRows.map((row) => (
                   <BudgetItem
-                    key={row.categoryId}
+                    key={row.userCategoryId}
                     row={row}
-                    onEdit={handleEditClick}
-                    onDelete={() => handleDeleteBudget(row.budgetId)}
+                    onEdit={() => handleEditClick(row)}
+                    onDelete={() => void handleDeleteBudget(row)}
                   />
                 ))}
               </div>
@@ -566,16 +662,59 @@ export default function BudgetPage() {
         </div>
 
         <BudgetModal
-          key={selectedBudget ? `edit-${selectedBudget.categoryId}` : "new"}
+          key={selectedBudget ? `edit-${selectedBudget.userCategoryId}` : "new"}
           isOpen={isModalOpen}
           initialData={selectedBudget}
+          categories={budgetCategories}
           onClose={() => {
             setIsModalOpen(false);
             setSelectedBudget(null);
           }}
           onSave={handleSaveBudget}
         />
+
+        <DefaultBudgetModal
+          isOpen={isDefaultBudgetModalOpen}
+          categories={categories}
+          defaultMonth={month}
+          onClose={() => setIsDefaultBudgetModalOpen(false)}
+          onSave={handleSaveDefaultBudgets}
+        />
       </div>
     </Layout>
+  );
+}
+
+function SummaryValue({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-2xl border border-[#FFF4D8]/10 bg-[#FFF4D8]/10 p-3 lg:flex-row lg:items-center lg:justify-between lg:gap-2">
+      <p className="text-[10px] font-bold uppercase text-[#FFF4D8]/70">
+        {label}
+      </p>
+
+      <p className="break-words text-sm font-black">{formatMoney(value)}</p>
+    </div>
+  );
+}
+
+function StatusCount({
+  icon,
+  label,
+  value,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: number;
+}) {
+  return (
+    <div className="flex flex-col justify-center rounded-2xl border border-[#FFF4D8]/10 bg-[#FFF4D8]/10 p-3 text-center">
+      <div className="mx-auto mb-2">{icon}</div>
+
+      <p className="text-[10px] font-bold uppercase text-[#FFF4D8]/70">
+        {label}
+      </p>
+
+      <p className="mt-1 text-lg font-black">{value}</p>
+    </div>
   );
 }

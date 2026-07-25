@@ -6,3 +6,10 @@ public class TransactionChartDto
     public List<decimal> Expenses { get; set; } = new();
     public List<decimal> Incomes { get; set; } = new();
 }
+
+public class BalanceChartDto
+{
+    public List<string> Labels { get; set; } = [];
+    public List<decimal> Balances { get; set; } = [];
+    public string Currency { get; set; } = "VND";
+}

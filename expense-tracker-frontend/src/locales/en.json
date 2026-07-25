@@ -62,7 +62,8 @@
     "closeSidebar": "Close sidebar",
     "adminDashboard": "Admin Dashboard",
     "adminUserManagement": "User Management",
-    "adminCategoryManagement": "Category Management"
+    "adminCategoryManagement": "Category Management",
+    "recurringTransaction": "Recurring transactions"
   },
   "dashboard": {
     "balance": "Remaining Balance",

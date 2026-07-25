@@ -1,39 +1,96 @@
 import api from "../api";
+
 import type {
-  AdminCategory,
-  AdminCategoryDetail,
-  AdminCategoryRequest,
+  AdminCategoryTemplate,
+  CreateCategoryTemplatePayload,
+  UpdateCategoryTemplatePayload,
 } from "../../types/admin";
 
-const ADMIN_CATEGORY_URL = "/admin/categories";
-export async function getAdminCategories(search?: string) {
-  const res = await api.get<AdminCategory[]>(ADMIN_CATEGORY_URL, {
-    params: search ? { search } : undefined,
-  });
-  return res.data;
+const ADMIN_CATEGORY_TEMPLATE_URL = "/admin/categories";
+
+/**
+ * Lấy danh sách CategoryTemplate dạng cây.
+ */
+export async function getAdminCategoryTemplates(
+  search?: string,
+  includeInactive = true,
+): Promise<AdminCategoryTemplate[]> {
+  const response = await api.get<AdminCategoryTemplate[]>(
+    ADMIN_CATEGORY_TEMPLATE_URL,
+    {
+      params: {
+        ...(search ? { search } : {}),
+        includeInactive,
+      },
+    },
+  );
+
+  return response.data;
 }
 
-export async function getAdminCategoryById(id: number) {
-  const res = await api.get<AdminCategoryDetail>(`${ADMIN_CATEGORY_URL}/${id}`);
-  return res.data;
-}
-
-export async function createAdminCategory(payload: AdminCategoryRequest) {
-  const res = await api.post<AdminCategory>(ADMIN_CATEGORY_URL, payload);
-  return res.data;
-}
-
-export async function updateAdminCategory(
+/**
+ * Lấy chi tiết một CategoryTemplate.
+ */
+export async function getAdminCategoryTemplateById(
   id: number,
-  payload: AdminCategoryRequest,
-) {
-  const res = await api.put<AdminCategory>(
-    `${ADMIN_CATEGORY_URL}/${id}`,
+): Promise<AdminCategoryTemplate> {
+  const response = await api.get<AdminCategoryTemplate>(
+    `${ADMIN_CATEGORY_TEMPLATE_URL}/${id}`,
+  );
+
+  return response.data;
+}
+
+/**
+ * Tạo CategoryTemplate gốc hoặc con.
+ */
+export async function createAdminCategoryTemplate(
+  payload: CreateCategoryTemplatePayload,
+): Promise<AdminCategoryTemplate> {
+  const response = await api.post<AdminCategoryTemplate>(
+    ADMIN_CATEGORY_TEMPLATE_URL,
     payload,
   );
-  return res.data;
+
+  return response.data;
 }
 
-export async function deleteAdminCategory(id: number) {
-  await api.delete(`${ADMIN_CATEGORY_URL}/${id}`);
+/**
+ * Cập nhật thông tin hiển thị CategoryTemplate.
+ */
+export async function updateAdminCategoryTemplate(
+  id: number,
+  payload: UpdateCategoryTemplatePayload,
+): Promise<AdminCategoryTemplate> {
+  const response = await api.put<AdminCategoryTemplate>(
+    `${ADMIN_CATEGORY_TEMPLATE_URL}/${id}`,
+    payload,
+  );
+
+  return response.data;
+}
+
+/**
+ * Ngừng đề xuất CategoryTemplate.
+ */
+export async function deactivateAdminCategoryTemplate(
+  id: number,
+): Promise<void> {
+  await api.patch(`${ADMIN_CATEGORY_TEMPLATE_URL}/${id}/deactivate`);
+}
+
+/**
+ * Khôi phục CategoryTemplate.
+ */
+export async function restoreAdminCategoryTemplate(id: number): Promise<void> {
+  await api.patch(`${ADMIN_CATEGORY_TEMPLATE_URL}/${id}/restore`);
+}
+
+/**
+ * Xóa cứng CategoryTemplate.
+ *
+ * Backend chỉ cho xóa sau khi template đã ngừng hoạt động.
+ */
+export async function deleteAdminCategoryTemplate(id: number): Promise<void> {
+  await api.delete(`${ADMIN_CATEGORY_TEMPLATE_URL}/${id}`);
 }

@@ -33,14 +33,10 @@ public class User
     public virtual ICollection<Account> Accounts { get; set; } = new List<Account>();
 
     [JsonIgnore]
-    public virtual ICollection<Transaction> Transactions { get; set; } = new List<Transaction>();
-
-    [JsonIgnore]
-    public virtual ICollection<Category> Categories { get; set; } = new List<Category>();
+    public virtual ICollection<UserCategory> UserCategories { get; set; } = new List<UserCategory>();
 
     [JsonIgnore]
     public virtual ICollection<Loan> Loans { get; set; } = new List<Loan>();
-
     [JsonIgnore]
-    public virtual ICollection<Budget> Budgets { get; set; } = new List<Budget>();
+    public UserForecastProfile? ForecastProfile { get; set; }
 }

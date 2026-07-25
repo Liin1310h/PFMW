@@ -331,9 +331,17 @@ export default function AdminUsersPage() {
                         </button>
 
                         <button
-                          onClick={() => handleToggleStatus(user)}
+                          type="button"
+                          onClick={() => void handleToggleStatus(user)}
                           disabled={actionLoadingId === user.id}
-                          className="p-2 rounded-xl text-[#9F7A2F] dark:text-[#D6B56D] hover:bg-[#D6B56D] hover:text-[#263B2B] disabled:opacity-50 transition-all active:scale-95"
+                          title={
+                            user.isActive
+                              ? "Khóa tài khoản"
+                              : "Mở khóa tài khoản"
+                          }
+                          className="p-2 rounded-xl text-[#C86B3C]
+                          hover:bg-[#C86B3C] hover:text-[#FFF4D8]
+                          disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {user.isActive ? (
                             <UserX size={16} />

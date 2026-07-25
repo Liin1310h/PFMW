@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using ExpenseTrackerAPI.Application.DTOs;
 using ExpenseTrackerAPI.Infrastructure.Data;
@@ -11,79 +12,154 @@ public class AnalyticsService : IAnalyticsService
 {
     private readonly AppDbContext _context;
     private readonly ICurrencyService _currencyService;
+
     public AnalyticsService(AppDbContext context, ICurrencyService currencyService)
     {
         _context = context;
         _currencyService = currencyService;
     }
 
-    public async Task<TransactionChartDto> GetChartAsync(int userId, string range, string currency)
+    public async Task<BalanceChartDto> GetChartAsync(
+    int userId,
+    string range,
+    string currency)
+{
+    var baseCurrency = NormalizeCurrency(currency);
+    var timeZone = GetVietnamTimeZone();
+
+    var nowUtc = DateTime.UtcNow;
+    var todayLocal = TimeZoneInfo.ConvertTimeFromUtc(
+        nowUtc,
+        timeZone).Date;
+
+    var fromLocal = range?.Trim().ToLowerInvariant() switch
     {
-        var now = DateTime.UtcNow;
+        "day" => todayLocal,
+        "week" => todayLocal.AddDays(-6),
 
-        DateTime fromDate = range switch
+        // Tháng hiện tại, không phải 30 ngày gần nhất.
+        "month" => new DateTime(
+            todayLocal.Year,
+            todayLocal.Month,
+            1),
+
+        _ => todayLocal.AddDays(-6)
+    };
+
+    var fromUtc = TimeZoneInfo.ConvertTimeToUtc(
+        DateTime.SpecifyKind(
+            fromLocal,
+            DateTimeKind.Unspecified),
+        timeZone);
+
+    var accounts = await _context.Accounts
+        .AsNoTracking()
+        .Where(a => a.UserId == userId)
+        .Select(a => new
         {
-            "day" => now.Date,
-            "week" => now.Date.AddDays(-6),
-            "month" => now.Date.AddDays(-30),
-            _ => now.Date.AddDays(-6)
-        };
+            a.Balance,
+            a.Currency
+        })
+        .ToListAsync();
 
-        var baseCurrency = currency;
+    var transactions = await _context.Transactions
+        .AsNoTracking()
+        .Where(t =>
+            t.UserId == userId &&
+            t.TransactionDate >= fromUtc)
+        .Select(t => new
+        {
+            t.Type,
+            t.Amount,
+            t.Currency,
+            t.ConvertedAmount,
+            t.ConvertedCurrency,
+            t.TransactionDate
+        })
+        .ToListAsync();
 
-        var data = await _context.Transactions
-            .Where(t => t.UserId == userId && t.TransactionDate >= fromDate)
-            .Select(t => new
-            {
-                Date = t.TransactionDate.Date,
+    var rawRates = await _currencyService
+        .GetRatesAsync(baseCurrency);
+
+    var rates = rawRates.ToDictionary(
+        x => x.Key.ToUpperInvariant(),
+        x => x.Value);
+
+    decimal currentBalance = 0;
+
+    foreach (var account in accounts)
+    {
+        currentBalance += ConvertAmount(
+            account.Balance,
+            account.Currency,
+            baseCurrency,
+            rates);
+    }
+
+    var transactionEffects = transactions
+        .Select(t => new
+        {
+            Date = GetLocalDate(
+                t.TransactionDate,
+                timeZone),
+
+            Effect = GetTransactionEffect(
                 t.Type,
+                t.Amount,
                 t.Currency,
-                t.Amount
-            })
-            .ToListAsync();
+                t.ConvertedAmount,
+                t.ConvertedCurrency,
+                baseCurrency,
+                rates)
+        })
+        .ToList();
 
-        var grouped = data
-            .GroupBy(x => x.Date)
-            .OrderBy(g => g.Key)
-            .ToList();
+    /*
+     * Số dư đầu ngày bắt đầu:
+     *
+     * Số dư hiện tại
+     * - toàn bộ biến động từ ngày bắt đầu đến hiện tại.
+     */
+    var balanceBeforeRange =
+        currentBalance -
+        transactionEffects.Sum(x => x.Effect);
 
-        var result = new TransactionChartDto();
-        var rates = await _currencyService.GetRatesAsync(baseCurrency);
+    var effectsByDate = transactionEffects
+        .GroupBy(x => x.Date)
+        .ToDictionary(
+            group => group.Key,
+            group => group.Sum(x => x.Effect));
 
-        foreach (var g in grouped)
+    var result = new BalanceChartDto
+    {
+        Currency = baseCurrency
+    };
+
+    var runningBalance = balanceBeforeRange;
+
+    for (
+        var date = fromLocal.Date;
+        date <= todayLocal.Date;
+        date = date.AddDays(1))
+    {
+        var dateOnly = DateOnly.FromDateTime(date);
+
+        if (effectsByDate.TryGetValue(
+                dateOnly,
+                out var dailyEffect))
         {
-            result.Labels.Add(g.Key.ToString("yyyy-MM-dd"));
-
-            // Tính expense
-            decimal dailyExpense = 0;
-            foreach (var item in g.Where(x => x.Type == TransactionType.Expense))
-            {
-                if (!rates.ContainsKey(item.Currency))
-                {
-                    throw new Exception($"Không tìm thấy tỷ giá cho {item.Currency}");
-                }
-                var amount = item.Currency == baseCurrency ? item.Amount : item.Amount / rates[item.Currency];
-                dailyExpense += amount;
-            }
-            result.Expenses.Add(dailyExpense);
-
-            // Tính income
-            decimal dailyIncome = 0;
-            foreach (var item in g.Where(x => x.Type == TransactionType.Income))
-            {
-                if (!rates.ContainsKey(item.Currency))
-                {
-                    throw new Exception($"Không tìm thấy tỷ giá cho {item.Currency}");
-                }
-
-                var amount = item.Currency == baseCurrency ? item.Amount : item.Amount / rates[item.Currency];
-                dailyIncome += amount;
-            }
-            result.Incomes.Add(dailyIncome);
+            runningBalance += dailyEffect;
         }
 
-        return result;
+        result.Labels.Add(
+            date.ToString("yyyy-MM-dd"));
+
+        result.Balances.Add(
+            Math.Round(runningBalance, 2));
     }
+
+    return result;
+}
 
     public async Task<CategoryChartDto> GetCategoryChartAsync(int userId, string range, string currency)
     {
@@ -103,10 +179,10 @@ public class AnalyticsService : IAnalyticsService
             .Where(t => t.UserId == userId
                      && t.TransactionDate >= fromDate
                      && t.Type == TransactionType.Expense)
-            .Include(t => t.Category)
+            .Include(t => t.UserCategory)
             .Select(t => new
             {
-                CategoryName = t.Category != null ? t.Category.Name : "Khác",
+                CategoryName = t.UserCategory != null ? t.UserCategory.Name : "Khác",
                 t.Currency,
                 t.Amount
             })
@@ -146,11 +222,6 @@ public class AnalyticsService : IAnalyticsService
         }
 
         return result;
-    }
-
-    public async Task<List<Transaction>> GetRecentAsync(int userId)
-    {
-        return await _context.Transactions.Where(t => t.UserId == userId).OrderByDescending(t => t.TransactionDate).Take(5).ToListAsync();
     }
 
     /// <summary>
@@ -205,4 +276,139 @@ public class AnalyticsService : IAnalyticsService
 
         return result;
     }
+
+    private static decimal GetTransactionEffect(
+    TransactionType type,
+    decimal amount,
+    string transactionCurrency,
+    decimal? convertedAmount,
+    string? convertedCurrency,
+    string baseCurrency,
+    IReadOnlyDictionary<string, decimal> rates)
+{
+    var appliedAmount = GetAppliedAmount(
+        amount,
+        transactionCurrency,
+        convertedAmount,
+        convertedCurrency,
+        baseCurrency,
+        rates);
+
+    return type switch
+    {
+        TransactionType.Income => appliedAmount,
+        TransactionType.Borrow => appliedAmount,
+
+        TransactionType.Expense => -appliedAmount,
+        TransactionType.Lend => -appliedAmount,
+
+        /*
+         * Chuyển tiền nội bộ không làm thay đổi tổng tài sản
+         * khi tổng hợp toàn bộ Account.
+         */
+        TransactionType.Transfer => 0,
+
+        _ => 0
+    };
+}
+
+private static decimal GetAppliedAmount(
+    decimal amount,
+    string transactionCurrency,
+    decimal? convertedAmount,
+    string? convertedCurrency,
+    string baseCurrency,
+    IReadOnlyDictionary<string, decimal> rates)
+{
+    /*
+     * Nếu ConvertedAmount tồn tại thì đó là số tiền
+     * thực tế đã áp dụng vào Account.
+     */
+    if (convertedAmount.HasValue &&
+        !string.IsNullOrWhiteSpace(convertedCurrency))
+    {
+        return ConvertAmount(
+            convertedAmount.Value,
+            convertedCurrency,
+            baseCurrency,
+            rates);
+    }
+
+    return ConvertAmount(
+        amount,
+        transactionCurrency,
+        baseCurrency,
+        rates);
+}
+
+private static decimal ConvertAmount(
+    decimal amount,
+    string fromCurrency,
+    string baseCurrency,
+    IReadOnlyDictionary<string, decimal> rates)
+{
+    var from = NormalizeCurrency(fromCurrency);
+    var target = NormalizeCurrency(baseCurrency);
+
+    if (string.Equals(
+            from,
+            target,
+            StringComparison.OrdinalIgnoreCase))
+    {
+        return amount;
+    }
+
+    if (!rates.TryGetValue(from, out var rate) ||
+        rate <= 0)
+    {
+        throw new InvalidOperationException(
+            $"Không tìm thấy tỷ giá hợp lệ cho {from}.");
+    }
+
+    // Giữ theo quy ước GetRatesAsync hiện tại của hệ thống.
+    return amount / rate;
+}
+
+private static string NormalizeCurrency(string? currency)
+{
+    return string.IsNullOrWhiteSpace(currency)
+        ? "VND"
+        : currency.Trim().ToUpperInvariant();
+}
+
+private static DateOnly GetLocalDate(
+    DateTime transactionDate,
+    TimeZoneInfo timeZone)
+{
+    var utcDate = transactionDate.Kind switch
+    {
+        DateTimeKind.Utc => transactionDate,
+
+        DateTimeKind.Local =>
+            transactionDate.ToUniversalTime(),
+
+        _ => DateTime.SpecifyKind(
+            transactionDate,
+            DateTimeKind.Utc)
+    };
+
+    var localDate = TimeZoneInfo.ConvertTimeFromUtc(
+        utcDate,
+        timeZone);
+
+    return DateOnly.FromDateTime(localDate);
+}
+private static TimeZoneInfo GetVietnamTimeZone()
+{
+    try
+    {
+        return TimeZoneInfo.FindSystemTimeZoneById(
+            "Asia/Ho_Chi_Minh");
+    }
+    catch
+    {
+        return TimeZoneInfo.FindSystemTimeZoneById(
+            "SE Asia Standard Time");
+    }
+}
 }

@@ -73,6 +73,7 @@ export default function Layout({
 
         <main className="relative flex-1 overflow-x-hidden overflow-y-auto">
           <div
+            id="layout-main"
             className="mx-auto rounded-[2px]
               bg-[#FFF9E8]/72 dark:bg-[#263B2B]/45
               border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10

@@ -10,4 +10,5 @@ export interface Account {
   userId: number;
   totalIncome?: number | null;
   totalExpense?: number | null;
+  isArchived: boolean;
 }

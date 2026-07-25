@@ -1,5 +1,3 @@
-version: "3.9"
-
 # Khai báo container
 services:
   # ! Database
@@ -28,42 +26,32 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      ocr:
-        condition: service_started
-      ml:
+      ai-service:
         condition: service_started
     ports:
       - "5000:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
-      OCR_URL: http://ocr:8002
-      ML_URL: http://ml:8001
+      ai_url: http://ai-service:8000/
 
-  #! OCR
-  ocr:
-    build: ./OCRServer
-    container_name: ocr-service
-    ports:
-      - "8002:8002"
+  ai-service:
+    build:
+      context: ./AIServer
+      dockerfile: Dockerfile
+    container_name: expense-tracker-ai
     environment:
-      - OCR_USE_GPU=false
-      - OCR_USE_VIETOCR=true
-      - OMP_NUM_THREADS=2
-      - MKL_NUM_THREADS=2
-      - OPENBLAS_NUM_THREADS=2
-      - NUMEXPR_NUM_THREADS=2
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-  #! ML
-  ml:
-    build: ./MLServer
-    container_name: ml-service
+      FORECAST_DAYS: 7
+      MINIMUM_PROPHET_CALENDAR_DAYS: 42
+      MINIMUM_PROPHET_NON_ZERO_DAYS: 14
+      VALIDATION_DAYS: 7
+      FORECAST_CACHE_TTL_SECONDS: 900
+      MAX_CONCURRENT_TRAINING: 2
+      TRAINING_WAIT_TIMEOUT_SECONDS: 60
     ports:
-      - "8001:8001"
+      - "8000:8000"
+    restart: unless-stopped
+
   #! Frontend
   frontend:
     build: ./expense-tracker-frontend

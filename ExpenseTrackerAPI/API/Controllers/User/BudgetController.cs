@@ -1,12 +1,14 @@
 using System.Security.Claims;
 using ExpenseTrackerAPI.Application.DTOs;
 using ExpenseTrackerAPI.Application.Interfaces.User;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ExpenseTrackerAPI.API.Controllers.User;
 
-[Route("api/[controller]")]
+[Route("api/budgets")]
 [ApiController]
+[Authorize]
 public class BudgetController : ControllerBase
 {
     private readonly IBudgetService _service;

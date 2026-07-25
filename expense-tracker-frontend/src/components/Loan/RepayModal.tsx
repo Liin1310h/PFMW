@@ -17,8 +17,11 @@ import {
 } from "../../utils/currencyFormatter";
 
 import { RepaymentModal } from "./RepaymentModal";
+import { getErrorMessage } from "../../utils/getErrorMessage";
 
-type AccountOption = Awaited<ReturnType<typeof getAccounts>>[number];
+type AccountOption = Awaited<
+  ReturnType<typeof getAccounts>
+>["accounts"][number];
 
 interface RepayModalProps {
   loan: LoanResponse | null;
@@ -64,29 +67,6 @@ function getScheduleUnpaidFee(schedule: RepaymentScheduleResponse) {
 
 function getScheduleUnpaidPenalty(schedule: RepaymentScheduleResponse) {
   return Number(schedule.unpaidPenaltyAmount ?? 0);
-}
-
-function getErrorMessage(error: unknown, fallback: string) {
-  if (typeof error !== "object" || error === null) return fallback;
-
-  const response = (error as { response?: unknown }).response;
-
-  if (typeof response !== "object" || response === null) return fallback;
-
-  const data = (response as { data?: unknown }).data;
-
-  if (typeof data === "string") return data;
-
-  if (
-    typeof data === "object" &&
-    data !== null &&
-    "message" in data &&
-    typeof (data as { message?: unknown }).message === "string"
-  ) {
-    return (data as { message: string }).message;
-  }
-
-  return fallback;
 }
 
 function resolvePrepaymentPolicy(value: unknown) {
@@ -273,9 +253,12 @@ export default function RepayModal({
   const loadAccounts = useCallback(async () => {
     try {
       const data = await getAccounts();
-      setAccounts(data);
+
+      setAccounts(Array.isArray(data.accounts) ? data.accounts : []);
     } catch (error) {
       console.error("Load accounts error:", error);
+
+      setAccounts([]);
       toast.error("Không thể tải danh sách tài khoản");
     }
   }, []);
@@ -393,7 +376,7 @@ export default function RepayModal({
 
   return (
     <>
-      <div className="fixed inset-0 z-[1000] bg-[#263B2B]/78 backdrop-blur-xl flex items-center justify-center p-4">
+      <div className="fixed inset-0 z-[1000] bg-[#263B2B]/78 backdrop-blur-xlbg-[#FFF4D8]/85 dark:bg-[#1F2E24]/75 backdrop-blur-md flex items-center justify-center p-4">
         <div
           className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-[2rem]
           bg-[#FFF9E8] dark:bg-[#263B2B]

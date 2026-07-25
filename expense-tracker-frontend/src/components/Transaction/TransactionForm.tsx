@@ -20,6 +20,7 @@ import type { Account } from "../../types/account";
 import AddAccountModal from "../../components/Account/AddAccountModal";
 import LoanSection from "../../components/Transaction/LoanSection";
 import SearchableSelect from "../Base/SearchableSelect";
+import ForecastTreatmentSelect from "../Forecast/ForecastTreatmentSelect";
 import {
   formatInputByCurrency,
   parseInputToNumber,
@@ -38,6 +39,7 @@ import {
   LoanCounterPartyType,
   RepaymentMethod,
   PrepaymentPolicy,
+  ForecastTreatment,
   type TransactionType as TransactionTypeValue,
   type InterestUnit as InterestUnitValue,
   type DurationUnit as DurationUnitValue,
@@ -46,7 +48,11 @@ import {
   type RepaymentMethod as RepaymentMethodValue,
   type PrepaymentPolicy as PrepaymentPolicyValue,
   type PaymentAllocationStrategy as PaymentAllocationStrategyValue,
+  type ForecastTreatment as ForecastTreatmentValue,
 } from "../../types/enum";
+
+const CATEGORY_TYPE_EXPENSE = 1;
+const CATEGORY_TYPE_INCOME = 2;
 
 interface TransactionImageInitialData {
   imageUrl: string;
@@ -92,12 +98,13 @@ interface TransactionFormInitialData {
   toAccountId?: number | null;
 
   categoryId?: number | null;
+  userCategoryId?: number | null;
 
   transactionDate?: string;
   transactionFromDate?: string;
 
   note?: string | null;
-
+  forecastTreatment?: ForecastTreatmentValue;
   imageUrls?: string[];
   transactionImages?: TransactionImageInitialData[];
 
@@ -130,7 +137,8 @@ export interface TransactionFormSubmitData {
   note: string;
   transactionFromDate: string;
   transactionToDate: string | null;
-  categoryId?: number;
+  userCategoryId?: number;
+  forecastTreatment: ForecastTreatmentValue;
   loan?: LoanFormPayload;
   files?: File[];
   imageUrls?: string[];
@@ -145,6 +153,169 @@ interface TransactionFormProps {
   initialData?: TransactionFormInitialData;
   isEdit?: boolean;
 }
+
+function VietnameseDateTimeInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const parsed = parseLocalDateTime(value);
+
+  const updatePart = (
+    part: "day" | "month" | "year" | "time",
+    nextValue: string,
+  ) => {
+    const next = {
+      ...parsed,
+      [part]: nextValue,
+    };
+
+    const normalized = normalizeDateTimeParts(next);
+
+    onChange(
+      `${normalized.year}-${normalized.month}-${normalized.day}T${normalized.time}`,
+    );
+  };
+
+  const daysInMonth = new Date(
+    Number(parsed.year),
+    Number(parsed.month),
+    0,
+  ).getDate();
+
+  const dayOptions = Array.from({ length: daysInMonth }, (_, index) =>
+    String(index + 1).padStart(2, "0"),
+  );
+
+  const currentYear = new Date().getFullYear();
+
+  const yearOptions = Array.from({ length: 21 }, (_, index) =>
+    String(currentYear - 10 + index),
+  );
+
+  return (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-[0.8fr_0.8fr_1fr_1fr]">
+      <select
+        value={parsed.day}
+        onChange={(event) => updatePart("day", event.target.value)}
+        className={dateTimeInputClass}
+        aria-label="Ngày"
+      >
+        {dayOptions.map((day) => (
+          <option key={day} value={day}>
+            Ngày {Number(day)}
+          </option>
+        ))}
+      </select>
+
+      <select
+        value={parsed.month}
+        onChange={(event) => updatePart("month", event.target.value)}
+        className={dateTimeInputClass}
+        aria-label="Tháng"
+      >
+        {Array.from({ length: 12 }, (_, index) => {
+          const month = String(index + 1).padStart(2, "0");
+
+          return (
+            <option key={month} value={month}>
+              Tháng {index + 1}
+            </option>
+          );
+        })}
+      </select>
+
+      <select
+        value={parsed.year}
+        onChange={(event) => updatePart("year", event.target.value)}
+        className={dateTimeInputClass}
+        aria-label="Năm"
+      >
+        {yearOptions.map((year) => (
+          <option key={year} value={year}>
+            {year}
+          </option>
+        ))}
+      </select>
+
+      <input
+        type="time"
+        value={parsed.time}
+        onChange={(event) => updatePart("time", event.target.value)}
+        className={dateTimeInputClass}
+        aria-label="Giờ"
+      />
+    </div>
+  );
+}
+
+function parseLocalDateTime(value: string) {
+  const now = new Date();
+
+  const fallback = {
+    year: String(now.getFullYear()),
+    month: String(now.getMonth() + 1).padStart(2, "0"),
+    day: String(now.getDate()).padStart(2, "0"),
+    time: `${String(now.getHours()).padStart(2, "0")}:${String(
+      now.getMinutes(),
+    ).padStart(2, "0")}`,
+  };
+
+  if (!value || !value.includes("T")) {
+    return fallback;
+  }
+
+  const [datePart, timePart] = value.split("T");
+  const [year, month, day] = datePart.split("-");
+
+  if (!year || !month || !day) {
+    return fallback;
+  }
+
+  return {
+    year,
+    month,
+    day,
+    time: timePart?.slice(0, 5) || fallback.time,
+  };
+}
+
+function normalizeDateTimeParts(parts: {
+  year: string;
+  month: string;
+  day: string;
+  time: string;
+}) {
+  const year = Number(parts.year);
+  const month = Number(parts.month);
+  const maxDay = new Date(year, month, 0).getDate();
+  const day = Math.min(Number(parts.day), maxDay);
+
+  return {
+    year: String(year),
+    month: String(month).padStart(2, "0"),
+    day: String(day).padStart(2, "0"),
+    time: parts.time || "00:00",
+  };
+}
+
+const dateTimeInputClass = `
+  w-full rounded-2xl
+  border border-[#D6B56D]/45
+  bg-[#FFF9E8]
+  p-4
+  text-sm font-bold
+  text-[#263B2B]
+  outline-none
+  shadow-sm
+  transition-all
+  focus:ring-2 focus:ring-[#C86B3C]/35
+  dark:border-[#F4E7C5]/10
+  dark:bg-[#263B2B]/80
+  dark:text-[#F4E7C5]
+`;
 
 export default function TransactionForm({
   categories,
@@ -165,6 +336,8 @@ export default function TransactionForm({
     TransactionType.Borrow,
   ];
 
+  const originalTransactionType = initialData?.type ?? TransactionType.Expense;
+
   //! TRANSACTION DATA
   const [type, setType] = useState<TransactionTypeValue>(
     TransactionType.Expense,
@@ -179,6 +352,8 @@ export default function TransactionForm({
   const [selectedCurrency, setSelectedCurrency] = useState(currency);
   const [rate, setRate] = useState(1);
   const [rateLoading, setRateLoading] = useState(false);
+  const [forecastTreatment, setForecastTreatment] =
+    useState<ForecastTreatmentValue>(ForecastTreatment.Normal);
 
   // ! LOAN & INTEREST
   const [interestRate, setInterestRate] = useState("");
@@ -208,9 +383,7 @@ export default function TransactionForm({
     useState<PaymentAllocationStrategyValue | null>(null);
 
   const [lateFeeRate, setLateFeeRate] = useState("");
-
   const [prepaymentFeeRate, setPrepaymentFeeRate] = useState("");
-
   const [paymentDayOfMonth, setPaymentDayOfMonth] = useState("");
 
   const [isInterestAccruedDaily, setIsInterestAccruedDaily] = useState(false);
@@ -235,14 +408,80 @@ export default function TransactionForm({
   const isDebt =
     type === TransactionType.Lend || type === TransactionType.Borrow;
 
+  /*
+   * Chỉ hiển thị danh mục phù hợp với loại giao dịch:
+   * - Expense: danh mục chi tiêu
+   * - Income: danh mục thu nhập
+   * - Lend/Borrow: không dùng danh mục
+   */
+  const filteredCategories = useMemo(() => {
+    if (!Array.isArray(categories)) {
+      return [];
+    }
+
+    const expectedCategoryType =
+      type === TransactionType.Expense
+        ? CATEGORY_TYPE_EXPENSE
+        : type === TransactionType.Income
+          ? CATEGORY_TYPE_INCOME
+          : null;
+
+    if (expectedCategoryType === null) {
+      return [];
+    }
+
+    const initialCategoryId =
+      initialData?.userCategoryId ?? initialData?.categoryId ?? null;
+
+    return categories.filter((category) => {
+      if (category.type !== expectedCategoryType) {
+        return false;
+      }
+
+      /*
+       * Khi tạo mới: chỉ hiển thị category đang hoạt động.
+       * Khi sửa: vẫn phải giữ category hiện tại dù đã được lưu trữ,
+       * nếu không SearchableSelect sẽ không tìm thấy giá trị đã chọn.
+       */
+      if (!category.isArchived) {
+        return true;
+      }
+
+      return Boolean(
+        isEdit &&
+        initialCategoryId !== null &&
+        category.id === initialCategoryId,
+      );
+    });
+  }, [
+    categories,
+    type,
+    isEdit,
+    initialData?.categoryId,
+    initialData?.userCategoryId,
+  ]);
+
   // todo tìm đối tượng được chọn
-  const selectedCategory = useMemo(
-    () => categories.find((c) => c.id === selectedCategoryId),
-    [categories, selectedCategoryId],
+  const selectedCategory = useMemo(() => {
+    if (selectedCategoryId === null) {
+      return undefined;
+    }
+
+    return (
+      filteredCategories.find(
+        (category) => category.id === selectedCategoryId,
+      ) ?? categories.find((category) => category.id === selectedCategoryId)
+    );
+  }, [filteredCategories, categories, selectedCategoryId]);
+
+  const safeAccounts = useMemo(
+    () => (Array.isArray(accounts) ? accounts : []),
+    [accounts],
   );
+
   const selectedAccount = useMemo(
-    () => accounts.find((a) => a.id === selectedAccountId),
-    [accounts, selectedAccountId],
+    () => safeAccounts.find((account) => account.id === selectedAccountId),
+    [safeAccounts, selectedAccountId],
   );
 
   const getNowLocal = () => {
@@ -336,7 +575,9 @@ export default function TransactionForm({
   // TODO Lấy tỷ giá khi Currency hoặc Account thay đổi
   useEffect(() => {
     if (!selectedAccountId) return;
-    const selectedAcc = accounts.find((a) => a.id === selectedAccountId);
+    const selectedAcc = safeAccounts.find(
+      (account) => account.id === selectedAccountId,
+    );
     if (!selectedAcc) return;
 
     let cancelled = false;
@@ -376,28 +617,43 @@ export default function TransactionForm({
     return () => {
       cancelled = true;
     };
-  }, [selectedCurrency, selectedAccountId, accounts, t.rate.error]);
+  }, [selectedCurrency, selectedAccountId, safeAccounts, t.rate.error]);
 
   // TODO Xử lý khi sửa tran
   useEffect(() => {
-    if (!initialData || accounts.length === 0) return;
+    if (!initialData || safeAccounts.length === 0) return;
 
     let cancelled = false;
 
     queueMicrotask(() => {
       if (cancelled) return;
 
-      setAmount(initialData.amount ? initialData.amount.toString() : "");
+      setAmount(
+        initialData.amount !== undefined && initialData.amount !== null
+          ? initialData.amount.toString()
+          : "",
+      );
 
       setSelectedCurrency(initialData.currency || currency);
 
-      setType(initialData.type || TransactionType.Expense);
+      const initialTransactionType =
+        initialData.type ?? TransactionType.Expense;
+
+      setType(initialTransactionType);
+
+      setForecastTreatment(
+        initialTransactionType === TransactionType.Expense
+          ? (initialData.forecastTreatment ?? ForecastTreatment.Normal)
+          : ForecastTreatment.Normal,
+      );
 
       setSelectedAccountId(
         initialData.fromAccountId || initialData.toAccountId || null,
       );
 
-      setSelectedCategoryId(initialData.categoryId || null);
+      setSelectedCategoryId(
+        initialData.userCategoryId ?? initialData.categoryId ?? null,
+      );
 
       setTransactionFromDate(
         initialData.transactionFromDate
@@ -489,13 +745,21 @@ export default function TransactionForm({
     return () => {
       cancelled = true;
     };
-  }, [initialData, accounts.length, currency]);
+  }, [
+    initialData,
+    initialData?.categoryId,
+    initialData?.userCategoryId,
+    safeAccounts.length,
+    categories.length,
+    currency,
+  ]);
 
   //TODO Hàm resetForm
   const resetForm = () => {
     setAmount("");
     setPerson("");
     setNote("");
+    setForecastTreatment(ForecastTreatment.Normal);
 
     setInterestRate("");
     setInterestUnit(InterestUnit.PercentPerYear);
@@ -541,7 +805,10 @@ export default function TransactionForm({
       toast.error(t.transaction.errorSelectAccount);
       return false;
     }
-    if (type == TransactionType.Expense && !selectedCategoryId) {
+    if (
+      (type === TransactionType.Expense || type === TransactionType.Income) &&
+      !selectedCategoryId
+    ) {
       toast.error(t.transaction.errorSelectCategory);
       return false;
     }
@@ -677,25 +944,55 @@ export default function TransactionForm({
    * @param nextType
    */
   const handleTransactionTypeChange = (nextType: TransactionTypeValue) => {
+    /*
+     * Type là thuộc tính bất biến khi sửa giao dịch.
+     * Backend cũng nên từ chối request đổi type.
+     */
+    if (isEdit || nextType === type) {
+      return;
+    }
+
     const nextIsDebt =
       nextType === TransactionType.Lend || nextType === TransactionType.Borrow;
 
+    /*
+     * Mỗi tab sử dụng một tập danh mục khác nhau.
+     * Vì vậy khi đổi tab phải xóa hoàn toàn danh mục đã chọn cũ.
+     */
+    setSelectedCategoryId(null);
+    setSearchTerm("");
+    setIsFocused(false);
+    setIsDropdownOpen(false);
+
     setType(nextType);
 
-    if (nextIsDebt) {
-      setSelectedCategoryId(null);
-      setSearchTerm("");
-      setIsDropdownOpen(false);
-    } else {
-      setPerson("");
+    if (nextType !== TransactionType.Expense) {
+      setForecastTreatment(ForecastTreatment.Normal);
     }
+
+    if (nextIsDebt) {
+      return;
+    }
+
+    setPerson("");
   };
 
   //TODO Hàm thêm category thành công
   const handleAddCategorySuccess = async (newCategory?: Category) => {
     await onMetaChange?.();
 
-    if (newCategory?.id) {
+    const expectedCategoryType =
+      type === TransactionType.Expense
+        ? CATEGORY_TYPE_EXPENSE
+        : type === TransactionType.Income
+          ? CATEGORY_TYPE_INCOME
+          : null;
+
+    if (
+      newCategory?.id &&
+      expectedCategoryType !== null &&
+      newCategory.type === expectedCategoryType
+    ) {
       setSelectedCategoryId(newCategory.id);
       setSearchTerm(newCategory.name);
     }
@@ -752,12 +1049,17 @@ export default function TransactionForm({
         accountId: selectedAccountId!,
         amount: rawAmount,
         currency: selectedCurrency,
-        type,
+        type: isEdit ? originalTransactionType : type,
         note: note.trim(),
 
         transactionFromDate: new Date(transactionFromDate).toISOString(),
         transactionToDate: null,
-        categoryId: !isDebt ? (selectedCategoryId ?? undefined) : undefined,
+        userCategoryId: !isDebt ? (selectedCategoryId ?? undefined) : undefined,
+
+        forecastTreatment:
+          type === TransactionType.Expense
+            ? forecastTreatment
+            : ForecastTreatment.Normal,
 
         // Thêm imageUrls - lọc bỏ các blob URLs tạm thời, giữ lại URL thật
         imageUrls: finalImageUrls,
@@ -810,7 +1112,7 @@ export default function TransactionForm({
   };
   return (
     <>
-      <div className="max-w-4xl mx-auto my-4 rounded-2xl animate-in fade-in duration-500">
+      <div className="max-w-4xl mx-auto mb-4 rounded-2xl animate-in fade-in duration-500">
         {/* Transaction Type Tabs */}
         <div className="flex p-1.5 mb-4 rounded-[1.5rem] bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10">
           {transactionTypes.map((id) => {
@@ -828,10 +1130,20 @@ export default function TransactionForm({
                 key={id}
                 type="button"
                 onClick={() => handleTransactionTypeChange(id)}
-                className={`flex-1 py-2.5 rounded-2xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 active:scale-95 ${
+                disabled={Boolean(isEdit)}
+                title={
+                  isEdit
+                    ? "Không thể thay đổi loại giao dịch khi chỉnh sửa."
+                    : undefined
+                }
+                className={`flex-1 py-2.5 rounded-2xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 ${
+                  isEdit ? "cursor-not-allowed" : "active:scale-95"
+                } ${
                   isActive
                     ? activeClass
-                    : "text-[#6F8F72] hover:bg-[#E7C87D]/35 hover:text-[#C86B3C] dark:text-[#F4E7C5]/70 dark:hover:bg-[#F4E7C5]/10"
+                    : isEdit
+                      ? "text-[#6F8F72]/35 dark:text-[#F4E7C5]/25"
+                      : "text-[#6F8F72] hover:bg-[#E7C87D]/35 hover:text-[#C86B3C] dark:text-[#F4E7C5]/70 dark:hover:bg-[#F4E7C5]/10"
                 }`}
               >
                 {id === TransactionType.Expense
@@ -955,7 +1267,7 @@ export default function TransactionForm({
               </label>
 
               <SearchableSelect
-                items={accounts}
+                items={safeAccounts}
                 value={selectedAccount || null}
                 placeholder={t.common.select}
                 onChange={(acc) => {
@@ -1027,71 +1339,74 @@ export default function TransactionForm({
               />
             </div>
 
-            {type !== TransactionType.Income && (
+            {!isDebt && (
               <div className="space-y-2">
-                <label
-                  className={`text-[10px] font-black uppercase flex items-center gap-2 ml-2 tracking-wider ${
-                    isDebt
-                      ? "text-[#C86B3C]"
-                      : "text-[#6F8F72] dark:text-[#D6B56D]"
-                  }`}
-                >
-                  {!isDebt && <Tag size={12} />}
-                  {!isDebt && t.common.categories}
+                <label className="text-[10px] font-black uppercase flex items-center gap-2 ml-2 tracking-wider text-[#6F8F72] dark:text-[#D6B56D]">
+                  <Tag size={12} />
+                  {t.common.categories}
                 </label>
 
-                {isDebt ? (
-                  <></>
-                ) : (
-                  <SearchableSelect
-                    items={categories}
-                    value={selectedCategory || null}
-                    placeholder={t.common.select}
-                    onChange={(cat) => {
-                      setSelectedCategoryId(cat.id);
-                    }}
-                    getLabel={(cat) => cat.name}
-                    getKey={(cat) => cat.id}
-                    searchValue={searchTerm}
-                    setSearchValue={setSearchTerm}
-                    isFocused={isFocused}
-                    setIsFocused={setIsFocused}
-                    isOpen={isDropdownOpen}
-                    setIsOpen={setIsDropdownOpen}
-                    onAdd={() => setShowAddCategory(true)}
-                    renderIcon={(cat) =>
-                      cat ? (
+                <SearchableSelect
+                  items={filteredCategories}
+                  value={selectedCategory || null}
+                  placeholder={t.common.select}
+                  onChange={(category) => {
+                    setSelectedCategoryId(category.id);
+                  }}
+                  getLabel={(category) => category.name}
+                  getKey={(category) => category.id}
+                  getParentKey={(category) => category.parentCategoryId}
+                  searchValue={searchTerm}
+                  setSearchValue={setSearchTerm}
+                  isFocused={isFocused}
+                  setIsFocused={setIsFocused}
+                  isOpen={isDropdownOpen}
+                  setIsOpen={setIsDropdownOpen}
+                  onAdd={() => setShowAddCategory(true)}
+                  renderIcon={(category) =>
+                    category ? (
+                      <DynamicIcon
+                        name={category.icon}
+                        size={20}
+                        color={category.color}
+                      />
+                    ) : (
+                      <Tag size={20} className="text-[#6F8F72]" />
+                    )
+                  }
+                  renderItem={(category, selected) => (
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="flex h-8 w-8 items-center justify-center rounded-xl"
+                        style={{
+                          backgroundColor: `${category.color}20`,
+                        }}
+                      >
                         <DynamicIcon
-                          name={cat.icon}
-                          size={20}
-                          color={cat.color}
+                          name={category.icon}
+                          size={16}
+                          color={category.color}
                         />
-                      ) : (
-                        <Tag size={20} className="text-[#6F8F72]" />
-                      )
-                    }
-                    renderItem={(cat, selected) => (
-                      <div className="flex items-center gap-3">
-                        <div
-                          className="w-8 h-8 rounded-xl flex items-center justify-center"
-                          style={{ backgroundColor: cat.color + "20" }}
-                        >
-                          <DynamicIcon
-                            name={cat.icon}
-                            size={16}
-                            color={cat.color}
-                          />
-                        </div>
+                      </div>
 
-                        <span className="text-sm font-black">{cat.name}</span>
+                      <div className="flex min-w-0 flex-col">
+                        <span className="truncate text-sm font-black">
+                          {category.name}
+                        </span>
 
-                        {selected && (
-                          <div className="ml-auto w-2 h-2 bg-[#C86B3C] rounded-full" />
+                        {category.isArchived && (
+                          <span className="text-[9px] font-bold uppercase text-[#8B7A4B]">
+                            Đã lưu trữ
+                          </span>
                         )}
                       </div>
-                    )}
-                  />
-                )}
+
+                      {selected && (
+                        <div className="ml-auto h-2 w-2 rounded-full bg-[#C86B3C]" />
+                      )}
+                    </div>
+                  )}
+                />
               </div>
             )}
           </div>
@@ -1175,17 +1490,9 @@ export default function TransactionForm({
               {t.filter.fromDate}
             </label>
 
-            <input
-              type="datetime-local"
+            <VietnameseDateTimeInput
               value={transactionFromDate}
-              onChange={(e) => setTransactionFromDate(e.target.value)}
-              className="w-full
-            bg-[#FFF9E8] dark:bg-[#263B2B]/80
-            text-[#263B2B] dark:text-[#F4E7C5]
-            border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-            p-4 rounded-2xl text-sm font-bold outline-none
-            focus:ring-2 focus:ring-[#C86B3C]/35
-            shadow-sm transition-all"
+              onChange={setTransactionFromDate}
             />
           </div>
 
@@ -1226,6 +1533,14 @@ export default function TransactionForm({
               schedule={schedule}
               currency={selectedCurrency}
               onOpenSchedule={() => setShowSchedule(true)}
+            />
+          )}
+
+          {type === TransactionType.Expense && (
+            <ForecastTreatmentSelect
+              value={forecastTreatment}
+              onChange={setForecastTreatment}
+              disabled={loading}
             />
           )}
 
@@ -1300,6 +1615,9 @@ export default function TransactionForm({
         initialData={null}
         onSubmit={async (payload) => {
           await createCategory(payload);
+        }}
+        onAddChildren={async () => {
+          throw new Error("Không thể tạo danh mục con từ modal giao dịch.");
         }}
       />
 

@@ -54,7 +54,7 @@ export default function AccountDetailModal({
   return (
     <div className="absolute inset-0 z-[100] h-full flex items-center justify-center">
       <div
-        className="absolute inset-0 bg-[#263B2B]/70 backdrop-blur-xl h-full"
+        className="absolute inset-0 bg-[#FFF4D8] dark:bg-[#1F2E24] backdrop-blur-md h-full"
         onClick={onClose}
       />
 

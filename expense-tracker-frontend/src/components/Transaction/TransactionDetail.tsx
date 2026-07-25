@@ -1,21 +1,66 @@
 import {
   ArrowDownRight,
-  ArrowUpRight,
   ArrowLeftRight,
+  ArrowUpRight,
+  BadgeInfo,
+  BrainCircuit,
+  CalendarDays,
+  CalendarRange,
+  CircleDollarSign,
+  Clock3,
   HandCoins,
   Handshake,
-  Wallet,
-  Tag,
+  Images,
   MessageSquare,
-  CalendarDays,
-  User,
   Percent,
-  Clock3,
+  Repeat2,
+  Tag,
+  User,
+  Wallet,
 } from "lucide-react";
+
 import { DynamicIcon } from "../Base/DynamicIcon";
 import { useTranslation } from "../../hook/useTranslation";
+
 import type { TransactionDetailType } from "../../types/transactionDetail";
-import { TransactionType } from "../../types/enum";
+import {
+  ForecastTreatment,
+  TransactionType,
+  type ForecastTreatment as ForecastTreatmentValue,
+} from "../../types/enum";
+
+interface TransactionImageDetail {
+  imageUrl?: string | null;
+}
+
+interface RichLoanDetail {
+  id?: number;
+
+  counterPartyName?: string | null;
+  counterPartyType?: number | string | null;
+
+  principalAmount?: number | null;
+  remainingPrincipalAmount?: number | null;
+
+  interestRate?: number | null;
+
+  startDate?: string | null;
+  dueDate?: string | null;
+
+  isLending?: boolean | null;
+  status?: number | string | null;
+  repaymentMethod?: number | string | null;
+}
+
+type RichTransactionDetail = TransactionDetailType & {
+  userCategoryId?: number | null;
+  forecastTreatment?: ForecastTreatmentValue | null;
+
+  imageUrls?: string[] | null;
+  transactionImages?: TransactionImageDetail[] | null;
+
+  loan?: RichLoanDetail | null;
+};
 
 interface Props {
   transaction: TransactionDetailType;
@@ -25,119 +70,181 @@ interface Props {
 export default function TransactionDetail({ transaction, onClose }: Props) {
   const { t } = useTranslation();
 
-  if (!transaction) return null;
+  if (!transaction) {
+    return null;
+  }
 
-  const isExpense = transaction.type === TransactionType.Expense;
-  const isIncome = transaction.type === TransactionType.Income;
-  const isLend = transaction.type === TransactionType.Lend;
-  const isBorrow = transaction.type === TransactionType.Borrow;
-  const isTransfer = transaction.type === TransactionType.Transfer;
-  const isDebt = isLend || isBorrow;
+  const detail = transaction as RichTransactionDetail;
 
-  const formatMoney = (value: number, currency: string) => {
+  const isExpense = detail.type === TransactionType.Expense;
+  const isIncome = detail.type === TransactionType.Income;
+  const isLend = detail.type === TransactionType.Lend;
+  const isBorrow = detail.type === TransactionType.Borrow;
+  const isTransfer = detail.type === TransactionType.Transfer;
+
+  const imageUrls = normalizeImageUrls(detail);
+
+  /*
+   * Expense và Income luôn có vùng hiển thị danh mục.
+   * Không phụ thuộc cứng vào categoryId vì một số response
+   * có thể chỉ trả categoryName hoặc userCategoryId.
+   */
+  const showCategory = isExpense || isIncome;
+
+  const formatMoney = (value?: number | null, currency?: string | null) => {
+    if (value === undefined || value === null) {
+      return "--";
+    }
+
+    const normalizedCurrency = currency?.trim() || "VND";
+
     try {
       return new Intl.NumberFormat("vi-VN", {
         style: "currency",
-        currency,
+        currency: normalizedCurrency,
         maximumFractionDigits: 2,
       }).format(value);
     } catch {
-      return `${value.toLocaleString("vi-VN")} ${currency}`;
+      return `${value.toLocaleString("vi-VN")} ${normalizedCurrency}`;
     }
   };
 
   const formatDate = (date?: string | null) => {
-    if (!date) return "--";
-    try {
-      return new Date(date).toLocaleString("vi-VN");
-    } catch {
+    if (!date) {
+      return "--";
+    }
+
+    const parsed = new Date(date);
+
+    if (Number.isNaN(parsed.getTime())) {
       return date;
     }
+
+    return parsed.toLocaleString("vi-VN", {
+      hour12: false,
+    });
   };
 
   const getTypeLabel = () => {
-    switch (transaction.type) {
+    switch (detail.type) {
       case TransactionType.Expense:
         return t.common.expense;
+
       case TransactionType.Income:
         return t.common.income;
+
       case TransactionType.Lend:
         return t.common.lend;
+
       case TransactionType.Borrow:
         return t.common.borrow;
+
       case TransactionType.Transfer:
         return t.common.transfer;
+
       default:
-        return transaction.type;
+        return String(detail.type);
     }
   };
 
   const getTypeIcon = () => {
-    switch (transaction.type) {
+    switch (detail.type) {
       case TransactionType.Expense:
         return <ArrowDownRight size={18} />;
+
       case TransactionType.Income:
         return <ArrowUpRight size={18} />;
+
       case TransactionType.Lend:
         return <HandCoins size={18} />;
+
       case TransactionType.Borrow:
         return <Handshake size={18} />;
+
       case TransactionType.Transfer:
         return <ArrowLeftRight size={18} />;
+
       default:
         return <Wallet size={18} />;
     }
   };
 
   const getTypeBadgeClass = () => {
-    switch (transaction.type) {
+    switch (detail.type) {
       case TransactionType.Expense:
         return "bg-[#C86B3C] text-[#FFF4D8]";
+
       case TransactionType.Income:
         return "bg-[#6F8F72] text-[#FFF4D8]";
+
       case TransactionType.Lend:
         return "bg-[#5F8A8B] text-[#FFF4D8]";
+
       case TransactionType.Borrow:
         return "bg-[#C86B3C] text-[#FFF4D8]";
+
       case TransactionType.Transfer:
         return "bg-[#5F8A8B] text-[#FFF4D8]";
+
       default:
         return "bg-[#263B2B] text-[#F4E7C5]";
     }
   };
 
   const getAmountColor = () => {
-    if (isExpense) return "text-[#C86B3C]";
-    if (isIncome) return "text-[#6F8F72]";
-    if (isBorrow) return "text-[#6F8F72]";
-    if (isLend) return "text-[#5F8A8B]";
-    if (isTransfer) return "text-[#5F8A8B]";
+    if (isExpense) {
+      return "text-[#C86B3C]";
+    }
+
+    if (isIncome || isBorrow) {
+      return "text-[#6F8F72]";
+    }
+
+    if (isLend || isTransfer) {
+      return "text-[#5F8A8B]";
+    }
+
     return "text-[#D6B56D]";
   };
 
   const getAmountPrefix = () => {
-    if (isIncome || isBorrow) return "+";
-    if (isTransfer) return "";
+    if (isIncome || isBorrow) {
+      return "+";
+    }
+
+    if (isTransfer) {
+      return "";
+    }
+
     return "-";
   };
 
-  const showCategory =
-    !!transaction.categoryId &&
-    transaction.type !== TransactionType.Transfer &&
-    !isDebt;
-
   return (
     <div
-      className="relative w-full max-w-xl max-h-[90vh] overflow-x-hidden overflow-y-auto rounded-[2rem] bg-[#FFF9E8] dark:bg-[#263B2B]
-      border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10 shadow-[0_30px_90px_rgba(0,0,0,0.32)]
-      animate-in fade-in zoom-in duration-300 custom-scrollbar"
+      className="relative max-h-[90vh] w-full max-w-xl
+      overflow-x-hidden overflow-y-auto rounded-[2rem]
+      border border-[#D6B56D]/50
+      bg-[#FFF9E8]
+      shadow-[0_30px_90px_rgba(0,0,0,0.32)]
+      animate-in fade-in zoom-in duration-300
+      custom-scrollbar
+      dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]"
     >
-      <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
+      <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
+
       <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/14 blur-3xl" />
 
-      <div className="relative z-10 p-6 pb-4 text-center border-b border-[#D6B56D]/35 dark:border-[#F4E7C5]/10">
+      {/* Header */}
+      <div
+        className="relative z-10 border-b border-[#D6B56D]/35
+        p-6 pb-4 text-center
+        dark:border-[#F4E7C5]/10"
+      >
         <div
-          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase mb-3 shadow-sm ${getTypeBadgeClass()}`}
+          className={`mb-3 inline-flex items-center gap-2
+          rounded-xl px-3 py-1.5
+          text-[10px] font-black uppercase shadow-sm
+          ${getTypeBadgeClass()}`}
         >
           {getTypeIcon()}
           {getTypeLabel()}
@@ -145,167 +252,414 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
 
         <div className={`text-4xl font-black ${getAmountColor()}`}>
           {getAmountPrefix()}
-          {formatMoney(transaction.amount, transaction.currency)}
+          {formatMoney(detail.amount, detail.currency)}
         </div>
 
         {onClose && (
           <button
+            type="button"
             onClick={onClose}
-            className="absolute top-4 right-4 p-2 rounded-xl
-            text-[#7A6F45] hover:text-[#FFF4D8]
-            hover:bg-[#C86B3C]
-            dark:text-[#F4E7C5] dark:hover:bg-[#C86B3C]
-            transition active:scale-95"
+            aria-label="Đóng chi tiết giao dịch"
+            className="absolute right-4 top-4 rounded-xl p-2
+            text-[#7A6F45] transition
+            hover:bg-[#C86B3C] hover:text-[#FFF4D8]
+            active:scale-95
+            dark:text-[#F4E7C5] dark:hover:bg-[#C86B3C]"
           >
             ✕
           </button>
         )}
       </div>
 
-      <div className="relative z-10 p-6 space-y-5">
-        <div className="flex items-start gap-4">
-          <div className="w-10 h-10 rounded-xl bg-[#6F8F72]/15 dark:bg-[#6F8F72]/25 flex items-center justify-center">
-            <Wallet size={18} className="text-[#6F8F72]" />
-          </div>
-
-          <div className="flex-1">
-            <p className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] mb-1">
-              {t.common.accounts}
-            </p>
-            <p className="text-sm font-bold text-[#263B2B] dark:text-[#F4E7C5]">
-              {transaction.accountName || "--"}
-            </p>
-          </div>
-        </div>
+      <div className="relative z-10 space-y-5 p-6">
+        <DetailRow
+          icon={<Wallet size={18} className="text-[#6F8F72]" />}
+          iconClassName="bg-[#6F8F72]/15 dark:bg-[#6F8F72]/25"
+          label={
+            isTransfer ? "Tài khoản nguồn → tài khoản đích" : t.common.accounts
+          }
+          value={detail.accountName || "--"}
+        />
 
         {showCategory && (
-          <div className="flex items-start gap-4">
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center"
-              style={{
-                backgroundColor: transaction.categoryColor
-                  ? `${transaction.categoryColor}20`
-                  : "rgba(214,181,109,0.22)",
-              }}
-            >
-              {transaction.categoryIcon ? (
+          <DetailRow
+            icon={
+              detail.categoryIcon ? (
                 <DynamicIcon
-                  name={transaction.categoryIcon}
+                  name={detail.categoryIcon}
                   size={18}
-                  color={transaction.categoryColor || "#C86B3C"}
+                  color={detail.categoryColor || "#C86B3C"}
                 />
               ) : (
                 <Tag size={18} className="text-[#C86B3C]" />
-              )}
-            </div>
-
-            <div className="flex-1">
-              <p className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] mb-1">
-                {t.common.categories}
-              </p>
-              <p className="text-sm font-bold text-[#263B2B] dark:text-[#F4E7C5]">
-                {transaction.categoryName || "--"}
-              </p>
-            </div>
-          </div>
+              )
+            }
+            iconClassName="bg-[#D6B56D]/22"
+            iconStyle={{
+              backgroundColor: detail.categoryColor
+                ? `${detail.categoryColor}20`
+                : undefined,
+            }}
+            label={t.common.categories}
+            value={detail.categoryName?.trim() || "Chưa phân loại"}
+          />
         )}
 
-        <div className="flex items-start gap-4">
-          <div className="w-10 h-10 rounded-xl bg-[#C86B3C]/14 dark:bg-[#C86B3C]/22 flex items-center justify-center">
-            <CalendarDays size={18} className="text-[#C86B3C]" />
-          </div>
+        {isExpense && (
+          <DetailRow
+            icon={<BrainCircuit size={18} className="text-[#5F8A8B]" />}
+            iconClassName="bg-[#5F8A8B]/15 dark:bg-[#5F8A8B]/25"
+            label="Xử lý trong dự báo"
+            value={getForecastTreatmentLabel(detail.forecastTreatment)}
+            subValue={getForecastTreatmentDescription(detail.forecastTreatment)}
+          />
+        )}
 
-          <div className="flex-1">
-            <p className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] mb-1">
-              {t.common.date}
-            </p>
-            <p className="text-sm font-bold text-[#263B2B] dark:text-[#F4E7C5]">
-              {formatDate(transaction.transactionDate)}
-            </p>
-          </div>
-        </div>
+        <DetailRow
+          icon={<CalendarDays size={18} className="text-[#C86B3C]" />}
+          iconClassName="bg-[#C86B3C]/14 dark:bg-[#C86B3C]/22"
+          label={t.common.date}
+          value={formatDate(detail.transactionDate)}
+        />
 
-        {transaction.loan && (
-          <>
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-xl bg-[#5F8A8B]/15 dark:bg-[#5F8A8B]/25 flex items-center justify-center">
-                <User size={18} className="text-[#5F8A8B]" />
-              </div>
+        {detail.loan && (
+          <div
+            className="space-y-4 rounded-[1.5rem]
+            border border-[#D6B56D]/35
+            bg-[#F4E7C5]/35 p-4
+            dark:border-[#F4E7C5]/10
+            dark:bg-[#F4E7C5]/5"
+          >
+            <div className="flex items-center gap-2">
+              <BadgeInfo size={16} className="text-[#5F8A8B]" />
 
-              <div className="flex-1">
-                <p className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] mb-1">
-                  {t.loan.counterParty}
-                </p>
-                <p className="text-sm font-bold text-[#263B2B] dark:text-[#F4E7C5]">
-                  {transaction.loan.counterPartyName || "--"}
-                </p>
-              </div>
+              <p className="text-[10px] font-black uppercase tracking-widest text-[#5F8A8B] dark:text-[#D6B56D]">
+                Thông tin khoản vay
+              </p>
             </div>
 
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-xl bg-[#D6B56D]/22 dark:bg-[#D6B56D]/20 flex items-center justify-center">
+            <DetailRow
+              compact
+              icon={<User size={18} className="text-[#5F8A8B]" />}
+              iconClassName="bg-[#5F8A8B]/15 dark:bg-[#5F8A8B]/25"
+              label={t.loan.counterParty}
+              value={detail.loan.counterPartyName || "--"}
+              subValue={getCounterPartyTypeLabel(detail.loan.counterPartyType)}
+            />
+
+            <DetailRow
+              compact
+              icon={<CircleDollarSign size={18} className="text-[#6F8F72]" />}
+              iconClassName="bg-[#6F8F72]/15 dark:bg-[#6F8F72]/25"
+              label="Số tiền gốc"
+              value={formatMoney(detail.loan.principalAmount, detail.currency)}
+            />
+
+            <DetailRow
+              compact
+              icon={<Wallet size={18} className="text-[#C86B3C]" />}
+              iconClassName="bg-[#C86B3C]/14 dark:bg-[#C86B3C]/22"
+              label="Dư nợ gốc còn lại"
+              value={formatMoney(
+                detail.loan.remainingPrincipalAmount,
+                detail.currency,
+              )}
+            />
+
+            <DetailRow
+              compact
+              icon={
                 <Percent
                   size={18}
                   className="text-[#9F7A2F] dark:text-[#D6B56D]"
                 />
-              </div>
+              }
+              iconClassName="bg-[#D6B56D]/22 dark:bg-[#D6B56D]/20"
+              label={t.loan.interest}
+              value={
+                detail.loan.interestRate != null
+                  ? `${detail.loan.interestRate}%`
+                  : "--"
+              }
+            />
 
-              <div className="flex-1">
-                <p className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] mb-1">
-                  {t.loan.interest}
-                </p>
-                <p className="text-sm font-bold text-[#263B2B] dark:text-[#F4E7C5]">
-                  {transaction.loan.interestRate ?? 0}{" "}
-                  {transaction.loan.interestUnit || ""}
-                </p>
-              </div>
-            </div>
+            <DetailRow
+              compact
+              icon={<Repeat2 size={18} className="text-[#5F8A8B]" />}
+              iconClassName="bg-[#5F8A8B]/15 dark:bg-[#5F8A8B]/25"
+              label="Phương thức trả nợ"
+              value={getRepaymentMethodLabel(detail.loan.repaymentMethod)}
+            />
 
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-xl bg-[#263B2B]/10 dark:bg-[#F4E7C5]/10 flex items-center justify-center">
+            <DetailRow
+              compact
+              icon={<BadgeInfo size={18} className="text-[#6F8F72]" />}
+              iconClassName="bg-[#6F8F72]/15 dark:bg-[#6F8F72]/25"
+              label="Trạng thái khoản vay"
+              value={getLoanStatusLabel(detail.loan.status)}
+            />
+
+            <DetailRow
+              compact
+              icon={
+                <CalendarRange
+                  size={18}
+                  className="text-[#263B2B] dark:text-[#F4E7C5]"
+                />
+              }
+              iconClassName="bg-[#263B2B]/10 dark:bg-[#F4E7C5]/10"
+              label="Ngày bắt đầu"
+              value={formatDate(detail.loan.startDate)}
+            />
+
+            <DetailRow
+              compact
+              icon={
                 <Clock3
                   size={18}
                   className="text-[#263B2B] dark:text-[#F4E7C5]"
                 />
-              </div>
-
-              <div className="flex-1">
-                <p className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] mb-1">
-                  {t.loan.remaining} / {t.loan.due}
-                </p>
-                <p className="text-sm font-bold text-[#263B2B] dark:text-[#F4E7C5]">
-                  {formatMoney(
-                    transaction.loan.remainingAmount,
-                    transaction.currency,
-                  )}
-                </p>
-                <p className="text-xs text-[#7A6F45] dark:text-[#F4E7C5]/60 mt-1">
-                  {formatDate(transaction.loan.dueDate)}
-                </p>
-              </div>
-            </div>
-          </>
+              }
+              iconClassName="bg-[#263B2B]/10 dark:bg-[#F4E7C5]/10"
+              label={t.loan.due}
+              value={formatDate(detail.loan.dueDate)}
+            />
+          </div>
         )}
 
-        <div className="flex items-start gap-4">
-          <div className="w-10 h-10 rounded-xl bg-[#F4E7C5]/80 dark:bg-[#F4E7C5]/10 flex items-center justify-center">
+        {imageUrls.length > 0 && (
+          <div>
+            <div className="mb-3 flex items-center gap-2">
+              <Images size={16} className="text-[#C86B3C]" />
+
+              <p className="text-[10px] font-black uppercase tracking-widest text-[#6F8F72] dark:text-[#D6B56D]">
+                Ảnh đính kèm ({imageUrls.length})
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {imageUrls.map((url, index) => (
+                <a
+                  key={`${url}-${index}`}
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group overflow-hidden rounded-2xl
+                  border border-[#D6B56D]/40
+                  bg-[#F4E7C5]/45
+                  dark:border-[#F4E7C5]/10"
+                  title="Mở ảnh kích thước đầy đủ"
+                >
+                  <img
+                    src={url}
+                    alt={`Ảnh giao dịch ${index + 1}`}
+                    loading="lazy"
+                    className="h-28 w-full object-cover
+                    transition-transform duration-300
+                    group-hover:scale-105"
+                  />
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <DetailRow
+          icon={
             <MessageSquare
               size={18}
               className="text-[#7A6F45] dark:text-[#D6B56D]"
             />
-          </div>
-
-          <div className="flex-1">
-            <p className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] mb-1">
-              {t.common.note}
-            </p>
-
-            <div className="rounded-xl bg-[#F4E7C5]/60 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 p-3 text-sm text-[#263B2B] dark:text-[#F4E7C5] leading-relaxed">
-              {transaction.note?.trim() || "--"}
-            </div>
-          </div>
-        </div>
+          }
+          iconClassName="bg-[#F4E7C5]/80 dark:bg-[#F4E7C5]/10"
+          label={t.common.note}
+          value={detail.note?.trim() || "--"}
+          valueAsBox
+        />
       </div>
     </div>
   );
+}
+
+function DetailRow({
+  icon,
+  iconClassName,
+  iconStyle,
+  label,
+  value,
+  subValue,
+  compact = false,
+  valueAsBox = false,
+}: {
+  icon: React.ReactNode;
+  iconClassName: string;
+  iconStyle?: React.CSSProperties;
+  label: string;
+  value: React.ReactNode;
+  subValue?: React.ReactNode;
+  compact?: boolean;
+  valueAsBox?: boolean;
+}) {
+  return (
+    <div className={`flex items-start gap-4 ${compact ? "" : ""}`}>
+      <div
+        className={`flex h-10 w-10 shrink-0 items-center
+        justify-center rounded-xl ${iconClassName}`}
+        style={iconStyle}
+      >
+        {icon}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="mb-1 text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
+          {label}
+        </p>
+
+        {valueAsBox ? (
+          <div
+            className="rounded-xl border border-[#D6B56D]/35
+            bg-[#F4E7C5]/60 p-3
+            text-sm leading-relaxed text-[#263B2B]
+            dark:border-[#F4E7C5]/10
+            dark:bg-[#F4E7C5]/10
+            dark:text-[#F4E7C5]"
+          >
+            {value}
+          </div>
+        ) : (
+          <p className="break-words text-sm font-bold text-[#263B2B] dark:text-[#F4E7C5]">
+            {value}
+          </p>
+        )}
+
+        {subValue && subValue !== "--" && (
+          <p className="mt-1 text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/60">
+            {subValue}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function normalizeImageUrls(transaction: RichTransactionDetail): string[] {
+  const directUrls = Array.isArray(transaction.imageUrls)
+    ? transaction.imageUrls
+    : [];
+
+  const nestedUrls = Array.isArray(transaction.transactionImages)
+    ? transaction.transactionImages
+        .map((image) => image.imageUrl)
+        .filter((url): url is string => Boolean(url?.trim()))
+    : [];
+
+  return Array.from(
+    new Set(
+      [...directUrls, ...nestedUrls]
+        .map((url) => url?.trim())
+        .filter((url): url is string => Boolean(url)),
+    ),
+  );
+}
+
+function getCounterPartyTypeLabel(value?: number | string | null): string {
+  if (value === undefined || value === null || value === "") {
+    return "--";
+  }
+
+  const normalized = String(value);
+
+  const labels: Record<string, string> = {
+    "1": "Cá nhân",
+    "2": "Ngân hàng",
+    "3": "Đơn vị kinh doanh",
+    "4": "Khác",
+
+    Personal: "Cá nhân",
+    Bank: "Ngân hàng",
+    Merchant: "Đơn vị kinh doanh",
+    Other: "Khác",
+  };
+
+  return labels[normalized] ?? normalized;
+}
+
+function getRepaymentMethodLabel(value?: number | string | null): string {
+  if (value === undefined || value === null || value === "") {
+    return "--";
+  }
+
+  const normalized = String(value);
+
+  const labels: Record<string, string> = {
+    "1": "Không lãi",
+    "2": "Trả một lần cuối kỳ",
+    "3": "Trả góp lãi phẳng",
+    "4": "Gốc đều",
+    "5": "Khoản trả đều",
+    "6": "Chỉ trả lãi",
+
+    NoInterest: "Không lãi",
+    SinglePayment: "Trả một lần cuối kỳ",
+    FlatRateInstallment: "Trả góp lãi phẳng",
+    EqualPrincipal: "Gốc đều",
+    EqualPayment: "Khoản trả đều",
+    InterestOnly: "Chỉ trả lãi",
+  };
+
+  return labels[normalized] ?? normalized;
+}
+
+function getLoanStatusLabel(value?: number | string | null): string {
+  if (value === undefined || value === null || value === "") {
+    return "--";
+  }
+
+  const normalized = String(value);
+
+  const labels: Record<string, string> = {
+    "1": "Đang hoạt động",
+    "2": "Quá hạn",
+    "3": "Đã hoàn tất",
+    "4": "Đã hủy",
+
+    Active: "Đang hoạt động",
+    Overdue: "Quá hạn",
+    Completed: "Đã hoàn tất",
+    Cancelled: "Đã hủy",
+  };
+
+  return labels[normalized] ?? normalized;
+}
+
+function getForecastTreatmentLabel(
+  value?: ForecastTreatmentValue | null,
+): string {
+  switch (value ?? ForecastTreatment.Normal) {
+    case ForecastTreatment.RecurringKnown:
+      return "Khoản định kỳ đã biết";
+
+    case ForecastTreatment.Exceptional:
+      return "Chi tiêu bất thường";
+
+    case ForecastTreatment.Normal:
+    default:
+      return "Chi tiêu thông thường";
+  }
+}
+
+function getForecastTreatmentDescription(
+  value?: ForecastTreatmentValue | null,
+): string {
+  switch (value ?? ForecastTreatment.Normal) {
+    case ForecastTreatment.RecurringKnown:
+      return "Không đưa vào dữ liệu học máy vì đây là khoản đã biết trước.";
+
+    case ForecastTreatment.Exceptional:
+      return "Không đưa vào dữ liệu học máy vì không đại diện cho thói quen.";
+
+    case ForecastTreatment.Normal:
+    default:
+      return "Được dùng để học và dự báo thói quen chi tiêu.";
+  }
 }

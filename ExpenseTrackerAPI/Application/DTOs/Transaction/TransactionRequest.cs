@@ -12,11 +12,12 @@ public class TransactionRequest
     public TransactionType Type
     { get; set; } = TransactionType.Expense; // "Expense" hoặc "Income"
     public string? Note { get; set; } = String.Empty;
+    public ForecastTreatment? ForecastTreatment { get; set; }
     required
     public int AccountId
     { get; set; }
     public DateTime? TransactionDate { get; set; }
-    public int? CategoryId { get; set; }
+    public int? UserCategoryId { get; set; }
     public int? LoanId { get; set; }
     public LoanUpdateRequest? Loan { get; set; }
     /// <summary>

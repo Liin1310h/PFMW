@@ -58,6 +58,7 @@ export default function Topbar({
       "/loan": t.nav.loan,
       "/history": t.nav.history,
       "/analytics": t.nav.analytics,
+      "/recurring-transactions": t.nav.recurringTransaction,
     };
 
     const adminPathMap: Record<string, string> = {

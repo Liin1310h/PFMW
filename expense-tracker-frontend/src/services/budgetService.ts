@@ -1,14 +1,23 @@
 import API from "./api";
 
-export const getBudgets = async (month: string) => {
-  const res = await API.get(`budget?month=${month}`);
-  return res.data;
-};
+import type { BudgetDto, UpsertBudgetRequest } from "../types/budget";
 
-export const upsertBudget = async (data: any) => {
-  return API.post(`/budget`, data);
-};
+export async function getBudgets(month: string): Promise<BudgetDto[]> {
+  const response = await API.get<BudgetDto[]>("/budgets", {
+    params: {
+      month,
+    },
+  });
 
-export const deleteBudget = async (id: any) => {
-  return API.delete(`/budget/${id}`);
-};
+  return response.data;
+}
+
+export async function upsertBudget(
+  payload: UpsertBudgetRequest,
+): Promise<void> {
+  await API.post<void>("/budgets", payload);
+}
+
+export async function deleteBudget(id: number): Promise<void> {
+  await API.delete<void>(`/budgets/${id}`);
+}

@@ -1,20 +1,31 @@
+import { useCallback, useEffect, useState } from "react";
+import toast from "react-hot-toast";
+import {
+  ArrowRight,
+  CalendarClock,
+  ChevronRight,
+  ReceiptText,
+} from "lucide-react";
+
 import Layout from "../Layout";
+import LayoutSkeleton from "../LayoutSkeleton";
+
 import TransactionForm, {
   type TransactionFormSubmitData,
 } from "../../components/Transaction/TransactionForm";
+import RecurringExpenseForm, {
+  type RecurringExpenseSubmitData,
+} from "../../components/Transaction/RecurringExpenseForm";
+
 import { createTransaction } from "../../services/transactionsService";
-import toast from "react-hot-toast";
-import { useState, useEffect, useRef, useCallback } from "react";
-import { useTranslation } from "../../hook/useTranslation";
 import { createLoan } from "../../services/loanService";
-import LayoutSkeleton from "../LayoutSkeleton";
-import AIInputMenu from "../../components/AI/AIInputMenu";
-import CameraModal from "../../components/AI/CameraModal";
-import VoiceModal from "../../components/AI/VoiceModal";
-import ReceiptPreviewList from "../../components/AI/ReceiptReviewList";
+import { createRecurringTransaction } from "../../services/recurringTransactionService";
 import { getCategories } from "../../services/categoriesService";
 import { getAccounts } from "../../services/accountsService";
-import { Sparkles } from "lucide-react";
+
+import { useTranslation } from "../../hook/useTranslation";
+import { useSettings } from "../../context/SettingsContext";
+
 import {
   TransactionType,
   InterestUnit,
@@ -24,461 +35,352 @@ import {
   RepaymentMethod,
   PrepaymentPolicy,
 } from "../../types/enum";
-import {
-  createReceiptTransactions,
-  previewReceiptTransactions,
-} from "../../services/receiptService";
+import type { Category } from "../../types/category";
+import type { Account } from "../../types/account";
+import { getErrorMessage } from "../../utils/getErrorMessage";
 
-type CategoriesData = Awaited<ReturnType<typeof getCategories>>;
-type AccountsData = Awaited<ReturnType<typeof getAccounts>>;
+type RecordMode = "transaction" | "recurring";
 
-interface OcrErrorData {
-  message?: string;
-  error?: string;
-}
-
-interface ReceiptPreviewData {
-  jobId: string;
-  transactions: Record<string, unknown>[];
-  [key: string]: unknown;
-}
-
-interface ReceiptPreviewResponse {
-  success?: boolean;
-  message?: string;
-  jobId: string;
-  data?: Partial<ReceiptPreviewData>;
-  transactions?: Record<string, unknown>[];
-  [key: string]: unknown;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function getErrorMessage(error: unknown, fallback: string) {
-  if (!isRecord(error)) return fallback;
-
-  const response = error.response;
-
-  if (!isRecord(response)) return fallback;
-
-  const data = response.data;
-
-  if (typeof data === "string") return data;
-
-  if (isRecord(data) && typeof data.message === "string") {
-    return data.message;
-  }
-
-  return fallback;
-}
+const recordModes: Array<{
+  value: RecordMode;
+  title: string;
+  description: string;
+  icon: typeof ReceiptText;
+}> = [
+  {
+    value: "transaction",
+    title: "Giao dịch thông thường",
+    description: "Thu, chi, cho vay hoặc đi vay",
+    icon: ReceiptText,
+  },
+  {
+    value: "recurring",
+    title: "Khoản chi định kỳ",
+    description: "Tạo lịch chi dùng cho dự báo",
+    icon: CalendarClock,
+  },
+];
 
 export default function RecordPage() {
   const { t } = useTranslation();
+  const { currency } = useSettings();
 
-  const [loading, setLoading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
+  const [recordMode, setRecordMode] = useState<RecordMode>("transaction");
+  const [transactionSubmitting, setTransactionSubmitting] = useState(false);
+  const [recurringSubmitting, setRecurringSubmitting] = useState(false);
+  const [metaLoading, setMetaLoading] = useState(true);
 
-  // AI input menu giữ nguyên vị trí dưới góc phải
-  const [isAIMenuOpen, setIsAIMenuOpen] = useState(false);
-  const [showCamera, setShowCamera] = useState(false);
-  const [showVoice, setShowVoice] = useState(false);
-
-  // OCR state
-  const [isOcrProcessing, setIsOcrProcessing] = useState(false);
-  const [ocrResult, setOcrResult] = useState<ReceiptPreviewData | null>(null);
-  const ocrTimeoutRef = useRef<number | null>(null);
-
-  // Metadata cho form và OCR preview
-  const [categories, setCategories] = useState<CategoriesData>([]);
-  const [accounts, setAccounts] = useState<AccountsData>([]);
-  const [isMetaLoading, setIsMetaLoading] = useState(false);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [recurringFormKey, setRecurringFormKey] = useState(0);
 
   const loadMetaData = useCallback(async () => {
     try {
-      setIsMetaLoading(true);
+      setMetaLoading(true);
 
       const [categoryData, accountData] = await Promise.all([
         getCategories(),
         getAccounts(),
       ]);
 
-      setCategories(categoryData);
-      setAccounts(accountData);
+      setCategories(Array.isArray(categoryData) ? categoryData : []);
+      setAccounts(
+        Array.isArray(accountData?.accounts) ? accountData.accounts : [],
+      );
     } catch (error) {
-      console.error("Load metadata error:", error);
-      toast.error("Không thể tải danh mục hoặc tài khoản");
+      console.error("Load record metadata error:", error);
+      toast.error(
+        getErrorMessage(error, "Không thể tải danh mục hoặc tài khoản."),
+      );
     } finally {
-      setIsMetaLoading(false);
+      setMetaLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    const timerId = window.setTimeout(() => {
-      void loadMetaData();
-    }, 0);
-
-    return () => {
-      window.clearTimeout(timerId);
-    };
+    void loadMetaData();
   }, [loadMetaData]);
 
   const refreshAccounts = useCallback(async () => {
     try {
       const accountData = await getAccounts();
-      setAccounts(accountData);
+
+      setAccounts(
+        Array.isArray(accountData?.accounts) ? accountData.accounts : [],
+      );
     } catch (error) {
       console.error("Refresh accounts error:", error);
-      toast.error("Không thể cập nhật số dư tài khoản");
+      toast.error("Không thể cập nhật số dư tài khoản.");
     }
   }, []);
 
-  const clearOcrTimeout = useCallback(() => {
-    if (ocrTimeoutRef.current) {
-      window.clearTimeout(ocrTimeoutRef.current);
-      ocrTimeoutRef.current = null;
+  const handleCreateTransaction = async (data: TransactionFormSubmitData) => {
+    if (!data.accountId || data.accountId <= 0) {
+      toast.error("Vui lòng chọn tài khoản.");
+      return;
     }
-  }, []);
 
-  const handleOcrFailed = useCallback(
-    (errorData: OcrErrorData) => {
-      console.log("OCR failed in RecordPage:", errorData);
-
-      setIsOcrProcessing(false);
-      setOcrResult(null);
-      setShowCamera(false);
-      setUploadProgress(0);
-
-      toast.error(
-        errorData?.message || errorData?.error || "AI xử lý hóa đơn thất bại",
-        {
-          id: "ocr-processing",
-        },
-      );
-
-      clearOcrTimeout();
-    },
-    [clearOcrTimeout],
-  );
-
-  const handleOcrCompleted = useCallback(
-    (ocrData: ReceiptPreviewResponse) => {
-      console.log("OCR Data received in RecordPage:", ocrData);
-
-      setIsOcrProcessing(false);
-      setShowCamera(false);
-      setUploadProgress(0);
-
-      const previewData = ocrData?.data ? ocrData.data : ocrData;
-
-      setOcrResult({
-        jobId: ocrData?.jobId ?? previewData?.jobId,
-        transactions: previewData.transactions ?? [],
-        ...previewData,
-      });
-
-      toast.success("AI đã đọc xong hóa đơn!", {
-        id: "ocr-processing",
-      });
-
-      clearOcrTimeout();
-    },
-    [clearOcrTimeout],
-  );
-
-  useEffect(() => {
-    const completedEventHandler = (event: Event) => {
-      const customEvent = event as CustomEvent;
-      console.log("OCR_COMPLETED_EVENT received:", customEvent.detail);
-
-      handleOcrCompleted(customEvent.detail);
-    };
-
-    const failedEventHandler = (event: Event) => {
-      const customEvent = event as CustomEvent;
-      console.log("OCR_FAILED_EVENT received:", customEvent.detail);
-
-      handleOcrFailed(customEvent.detail);
-    };
-
-    window.addEventListener("OCR_COMPLETED_EVENT", completedEventHandler);
-    window.addEventListener("OCR_FAILED_EVENT", failedEventHandler);
-
-    return () => {
-      window.removeEventListener("OCR_COMPLETED_EVENT", completedEventHandler);
-      window.removeEventListener("OCR_FAILED_EVENT", failedEventHandler);
-
-      clearOcrTimeout();
-    };
-  }, [handleOcrCompleted, handleOcrFailed, clearOcrTimeout]);
-
-  const handleOcrUpload = async (file: File) => {
-    try {
-      setIsOcrProcessing(true);
-      setOcrResult(null);
-      setUploadProgress(0);
-      clearOcrTimeout();
-
-      const data = await previewReceiptTransactions(file, (percent) => {
-        setUploadProgress(percent);
-      });
-
-      console.log("OCR upload response:", data);
-
-      if (!data?.success) {
-        throw new Error(data?.message || "Upload OCR thất bại");
-      }
-
-      console.log("OCR jobId:", data.jobId);
-
-      toast.loading("AI đang phân tích hóa đơn...", {
-        id: "ocr-processing",
-      });
-
-      ocrTimeoutRef.current = window.setTimeout(() => {
-        setIsOcrProcessing(false);
-        setOcrResult(null);
-        setUploadProgress(0);
-
-        toast.error("OCR xử lý quá lâu hoặc bị lỗi. Vui lòng thử lại.", {
-          id: "ocr-processing",
-        });
-
-        ocrTimeoutRef.current = null;
-      }, 480000);
-    } catch (error) {
-      console.error("OCR upload error:", error);
-
-      clearOcrTimeout();
-      setIsOcrProcessing(false);
-      setOcrResult(null);
-      setUploadProgress(0);
-
-      toast.dismiss("ocr-processing");
-      toast.error("Không thể tải hóa đơn lên");
+    if (!data.amount || data.amount <= 0) {
+      toast.error("Số tiền phải lớn hơn 0.");
+      return;
     }
-  };
 
-  const handleConfirmOcr = async (finalData: ReceiptPreviewData) => {
-    setLoading(true);
+    setTransactionSubmitting(true);
 
     try {
-      await createReceiptTransactions({
-        jobId: finalData.jobId,
-        transactions: finalData.transactions,
-      });
-
-      await refreshAccounts();
-      toast.success("Đã lưu các giao dịch từ hóa đơn!");
-      setOcrResult(null);
-    } catch (error) {
-      console.error("Create OCR transactions error:", error);
-      toast.error(error?.response?.data || "Lỗi khi lưu giao dịch");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCreate = async (data: TransactionFormSubmitData) => {
-    setLoading(true);
-
-    try {
-      const imageUrls = data.imageUrls ?? [];
-
       if (
         data.type === TransactionType.Lend ||
         data.type === TransactionType.Borrow
       ) {
-        const loanPayload = {
-          counterPartyType:
-            data.loan?.counterPartyType ?? LoanCounterPartyType.Personal,
-          counterPartyName: data.loan?.counterPartyName ?? "",
-          principalAmount: data.amount,
-          currency: data.currency,
-
-          interestRate: data.loan?.interestRate ?? 0,
-          interestUnit: data.loan?.interestUnit ?? InterestUnit.PercentPerMonth,
-
-          duration: Number(data.loan?.duration ?? 0),
-          durationUnit: data.loan?.durationUnit ?? DurationUnit.Month,
-
-          startDate: data.transactionFromDate,
-
-          isLending: data.type === TransactionType.Lend,
-          accountId: data.accountId,
-          note: data.note,
-
-          repaymentMethod:
-            data.loan?.repaymentMethod ?? RepaymentMethod.NoInterest,
-          prepaymentPolicy:
-            data.loan?.prepaymentPolicy ?? PrepaymentPolicy.NotAllowed,
-          allocationStrategy: data.loan?.allocationStrategy ?? null,
-
-          lateFreeRate: data.loan?.lateFeeRate ?? null,
-          paymentDayOfMonth: data.loan?.paymentDayOfMonth ?? null,
-
-          isInterestAccruedDaily: data.loan?.isInterestAccruedDaily ?? false,
-
-          isRecurringReminder: data.loan?.isRecurringReminder ?? false,
-          reminderBeforeDays: data.loan?.reminderBeforeDays ?? 0,
-          reminderFrequency:
-            data.loan?.reminderFrequency ?? ReminderFrequency.Monthly,
-        };
-
-        await createLoan(loanPayload);
-
+        await createLoanTransaction(data);
         await refreshAccounts();
         toast.success(t.record.addLoanSuccess);
-      } else {
-        await createTransaction({
-          accountId: data.accountId,
-          amount: data.amount,
-          currency: data.currency,
-          type: data.type,
-          note: data.note,
-          transactionDate: data.transactionFromDate,
-          categoryId: data.categoryId,
-          imageUrls,
-        });
-
-        await refreshAccounts();
-        toast.success(t.record.addSuccess);
+        return;
       }
+
+      if (data.type === TransactionType.Transfer) {
+        throw new Error(
+          "Chuyển tiền phải được thực hiện bằng chức năng chuyển tiền riêng.",
+        );
+      }
+
+      if (
+        data.type !== TransactionType.Expense &&
+        data.type !== TransactionType.Income
+      ) {
+        throw new Error("Loại giao dịch không được hỗ trợ.");
+      }
+
+      if (!data.userCategoryId || data.userCategoryId <= 0) {
+        throw new Error("Vui lòng chọn danh mục cho giao dịch.");
+      }
+
+      await createTransaction({
+        accountId: data.accountId,
+        amount: data.amount,
+        currency: data.currency,
+        type: data.type,
+        note: data.note?.trim() || null,
+        transactionDate: data.transactionFromDate,
+        userCategoryId: data.userCategoryId,
+        imageUrls: data.imageUrls ?? [],
+      });
+
+      await refreshAccounts();
+      toast.success(t.record.addSuccess);
     } catch (error) {
-      console.error(error);
+      console.error("Create transaction error:", error);
       toast.error(getErrorMessage(error, t.common.error));
     } finally {
-      setLoading(false);
+      setTransactionSubmitting(false);
     }
   };
 
-  if (loading || isMetaLoading) return <LayoutSkeleton />;
+  const handleCreateRecurringExpense = async (
+    data: RecurringExpenseSubmitData,
+  ) => {
+    setRecurringSubmitting(true);
+
+    try {
+      await createRecurringTransaction({
+        name: data.name.trim(),
+        amount: data.amount,
+        currency: data.currency,
+        frequency: data.frequency,
+        interval: data.interval,
+        startDate: data.startDate,
+        endDate: data.endDate || null,
+        accountId: data.accountId,
+        userCategoryId: data.userCategoryId,
+        note: data.note?.trim() || null,
+        isActive: data.isActive,
+        isReminderEnabled: data.isReminderEnabled,
+      });
+
+      setRecurringFormKey((current) => current + 1);
+      toast.success("Đã tạo khoản chi định kỳ.");
+    } catch (error) {
+      console.error("Create recurring expense error:", error);
+      toast.error(getErrorMessage(error, "Không thể tạo khoản chi định kỳ."));
+    } finally {
+      setRecurringSubmitting(false);
+    }
+  };
+
+  const createLoanTransaction = async (data: TransactionFormSubmitData) => {
+    const loan = data.loan;
+    const counterPartyName = loan?.counterPartyName?.trim();
+
+    if (!counterPartyName) {
+      throw new Error("Vui lòng nhập tên bên vay hoặc bên cho vay.");
+    }
+
+    const duration = Number(loan?.duration ?? 0);
+
+    if (!Number.isFinite(duration) || duration <= 0) {
+      throw new Error("Thời hạn khoản vay phải lớn hơn 0.");
+    }
+
+    await createLoan({
+      counterPartyType: loan?.counterPartyType ?? LoanCounterPartyType.Personal,
+      counterPartyName,
+      principalAmount: data.amount,
+      currency: data.currency,
+      interestRate: loan?.interestRate ?? 0,
+      interestUnit: loan?.interestUnit ?? InterestUnit.PercentPerMonth,
+      duration,
+      durationUnit: loan?.durationUnit ?? DurationUnit.Month,
+      startDate: data.transactionFromDate,
+      isLending: data.type === TransactionType.Lend,
+      accountId: data.accountId,
+      note: data.note?.trim() || null,
+      repaymentMethod: loan?.repaymentMethod ?? RepaymentMethod.NoInterest,
+      prepaymentPolicy: loan?.prepaymentPolicy ?? PrepaymentPolicy.NotAllowed,
+      allocationStrategy: loan?.allocationStrategy ?? null,
+      lateFeeRate: loan?.lateFeeRate ?? null,
+      paymentDayOfMonth: loan?.paymentDayOfMonth ?? null,
+      isInterestAccruedDaily: loan?.isInterestAccruedDaily ?? false,
+      isRecurringReminder: loan?.isRecurringReminder ?? false,
+      reminderBeforeDays: loan?.reminderBeforeDays ?? 0,
+      reminderFrequency: loan?.reminderFrequency ?? ReminderFrequency.Monthly,
+    });
+  };
+
+  if (metaLoading) {
+    return (
+      <Layout>
+        <LayoutSkeleton />
+      </Layout>
+    );
+  }
 
   return (
     <Layout>
-      <div className="relative h-full w-full overflow-y-auto overflow-x-hidden pb-2 scroll-smooth">
-        {/* Background decor */}
+      <div className="relative h-full w-full overflow-y-auto overflow-x-hidden pb-3 scroll-smooth">
         <div className="pointer-events-none absolute top-40 -right-12 h-56 w-56 rounded-full bg-[#C86B3C]/12 blur-3xl" />
         <div className="pointer-events-none absolute bottom-10 left-1/3 h-48 w-48 rounded-full bg-[#6F8F72]/12 blur-3xl" />
+
         <div
-          className={`relative z-10 mx-auto space-y-5 ${
-            ocrResult && !isOcrProcessing && !showCamera
-              ? "max-w-7xl"
-              : "max-w-5xl"
-          }`}
+          className="relative z-10 mx-auto grid max-w-8xl grid-cols-1
+          items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)_300px]"
         >
-          {/* OCR processing */}
-          {isOcrProcessing && (
-            <section
-              className="relative overflow-hidden rounded-[2rem]
-              bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-              border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              p-4 sm:p-5"
-            >
-              <div className="flex items-center gap-4">
-                <div
-                  className="h-12 w-12 shrink-0 rounded-2xl
-                  bg-[#D6B56D]/25 text-[#9F7A2F]
-                  dark:text-[#D6B56D]
-                  flex items-center justify-center"
-                >
-                  <Sparkles size={22} className="animate-pulse" />
-                </div>
+          <aside
+            className="rounded-[2rem]
+            border border-[#D6B56D]/40 bg-[#FFF9E8]/90
+            p-2 backdrop-blur-sm
+            dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]/70
+            lg:sticky lg:top-0"
+          >
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
+              {recordModes.map((mode) => {
+                const active = recordMode === mode.value;
+                const Icon = mode.icon;
 
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                    AI đang phân tích hóa đơn
-                  </p>
+                return (
+                  <button
+                    key={mode.value}
+                    type="button"
+                    onClick={() => setRecordMode(mode.value)}
+                    className={`group flex min-w-0 items-center gap-3 rounded-[1.45rem]
+                    px-3 py-3 text-left transition-all active:scale-[0.98]
+                    ${
+                      active
+                        ? "bg-[#263B2B] text-[#F4E7C5] shadow-[0_12px_28px_rgba(38,59,43,0.18)] dark:bg-[#F4E7C5] dark:text-[#263B2B]"
+                        : "text-[#7A6F45] hover:bg-[#F4E7C5]/70 dark:text-[#F4E7C5]/65 dark:hover:bg-[#F4E7C5]/10"
+                    }`}
+                  >
+                    <span
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+                        active
+                          ? "bg-[#FFF4D8]/12 dark:bg-[#263B2B]/10"
+                          : mode.value === "transaction"
+                            ? "bg-[#C86B3C]/12 text-[#C86B3C]"
+                            : "bg-[#6F8F72]/14 text-[#6F8F72]"
+                      }`}
+                    >
+                      <Icon size={18} />
+                    </span>
 
-                  <p className="mt-1 text-xs font-semibold text-[#6F8F72] dark:text-[#D6B56D]">
-                    Vui lòng giữ trang mở trong khi hệ thống nhận diện nội dung.
-                  </p>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[11px] font-black uppercase tracking-wide lg:normal-case lg:tracking-normal">
+                        {mode.title}
+                      </span>
 
-                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#F4E7C5] dark:bg-[#F4E7C5]/10">
-                    <div className="h-full w-1/2 rounded-full bg-[#C86B3C] animate-pulse" />
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
+                      <span
+                        className={`mt-0.5 hidden text-[10px] font-semibold leading-4 lg:block ${
+                          active
+                            ? "text-[#F4E7C5]/60 dark:text-[#263B2B]/55"
+                            : "text-[#7A6F45]/65 dark:text-[#F4E7C5]/40"
+                        }`}
+                      >
+                        {mode.description}
+                      </span>
+                    </span>
 
-          {/* Upload progress */}
-          {uploadProgress > 0 && uploadProgress < 100 && (
-            <section
-              className="rounded-[2rem]
-              bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-              border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              p-4"
-            >
-              <div className="h-2.5 bg-[#F4E7C5] dark:bg-[#F4E7C5]/10 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-[#C86B3C] transition-all rounded-full"
-                  style={{ width: `${uploadProgress}%` }}
-                />
-              </div>
+                    <ChevronRight
+                      size={15}
+                      className={`hidden shrink-0 transition-transform lg:block ${
+                        active ? "translate-x-0.5" : "opacity-35"
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
 
-              <p className="text-xs font-bold text-[#6F8F72] dark:text-[#D6B56D] mt-2">
-                Đang upload ảnh... {uploadProgress}%
-              </p>
-            </section>
-          )}
-
-          {/* OCR preview */}
-          {ocrResult && !isOcrProcessing && !showCamera ? (
-            <section
-              className="relative overflow-hidden rounded-[2rem]
-              bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-              border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              p-4 sm:p-5"
-            >
-              <ReceiptPreviewList
-                data={ocrResult}
-                accounts={accounts}
+          <main className="min-w-0 w-full max-w-6xl mx-auto">
+            {recordMode === "transaction" ? (
+              <TransactionForm
                 categories={categories}
-                onConfirm={handleConfirmOcr}
-                onCancel={() => {
-                  setOcrResult(null);
-                  setIsOcrProcessing(false);
-                }}
+                accounts={accounts}
+                onMetaChange={loadMetaData}
+                onSubmit={handleCreateTransaction}
+                loading={transactionSubmitting}
               />
-            </section>
-          ) : (
-            <section
-              className="relative overflow-hidden rounded-[2rem]
-            bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-            border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-            backdrop-blur-sm"
-            >
-              <div className="relative z-10">
-                <TransactionForm
+            ) : (
+              <>
+                <RecurringExpenseForm
+                  key={recurringFormKey}
+                  formId="record-recurring-expense-form"
                   categories={categories}
                   accounts={accounts}
+                  defaultCurrency={currency}
                   onMetaChange={loadMetaData}
-                  onSubmit={handleCreate}
-                  loading={loading}
+                  onSubmit={handleCreateRecurringExpense}
+                  loading={recurringSubmitting}
                 />
-              </div>
-            </section>
-          )}
+
+                <button
+                  type="submit"
+                  form="record-recurring-expense-form"
+                  disabled={recurringSubmitting}
+                  className={`mx-auto mt-1 block w-full max-w-4xl rounded-[2.5rem]
+                  bg-[#C86B3C] py-4 text-xs font-black uppercase
+                  tracking-widest text-[#FFF4D8]
+                  shadow-[0_18px_45px_rgba(38,59,43,0.18)]
+                  transition-all active:scale-[0.97]
+                  ${
+                    recurringSubmitting
+                      ? "cursor-not-allowed opacity-70"
+                      : "hover:-translate-y-0.5 hover:bg-[#9F4D2E]"
+                  }`}
+                >
+                  <span className="flex items-center justify-center gap-2">
+                    {recurringSubmitting ? (
+                      "Đang lưu..."
+                    ) : (
+                      <>
+                        Tạo khoản định kỳ
+                        <ArrowRight size={20} />
+                      </>
+                    )}
+                  </span>
+                </button>
+              </>
+            )}
+          </main>
         </div>
-        {/* Giữ cụm icon OCR / Voice ở dưới như giao diện cũ */}
-        <AIInputMenu
-          isOpen={isAIMenuOpen}
-          setIsOpen={setIsAIMenuOpen}
-          onOpenCamera={() => setShowCamera(true)}
-          onOpenVoice={() => setShowVoice(true)}
-          position="right"
-        />
-        <CameraModal
-          isOpen={showCamera}
-          onClose={() => {
-            if (!isOcrProcessing) setShowCamera(false);
-          }}
-          onFileSelect={handleOcrUpload}
-          isProcessing={isOcrProcessing}
-        />
-        <VoiceModal isOpen={showVoice} onClose={() => setShowVoice(false)} />
       </div>
     </Layout>
   );

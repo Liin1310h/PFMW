@@ -40,6 +40,7 @@ type HistoryTransaction = {
   fromAccountId?: number | null;
   toAccountId?: number | null;
   accountName?: string;
+  imageUrls?: string[];
   loan?: any;
 };
 
@@ -217,6 +218,27 @@ export default function History() {
     }
   };
 
+  const getCategoryDisplayLabel = (item: HistoryTransaction) => {
+    const categoryName = item.categoryName?.trim();
+
+    if (categoryName) {
+      return categoryName;
+    }
+
+    if (
+      item.type === TransactionType.Expense ||
+      item.type === TransactionType.Income
+    ) {
+      return language === "vi" ? "Chưa phân loại" : "Uncategorized";
+    }
+
+    /*
+     * Chuyển tiền, cho vay và đi vay không sử dụng Category,
+     * nên vẫn hiển thị loại giao dịch.
+     */
+    return getTypeLabel(item);
+  };
+
   const getDisplayTitle = (item: HistoryTransaction) => {
     if (item.note && item.note.trim() && item.note !== "0") return item.note;
     return item.categoryName || getTypeLabel(item);
@@ -309,7 +331,13 @@ export default function History() {
       return;
     }
 
-    setEditingTransaction(transaction);
+    /*
+     * Gán dữ liệu trước khi mount modal.
+     * Modal chỉ được render khi editingTransaction đã có giá trị.
+     */
+    setEditingTransaction({
+      ...transaction,
+    });
     setIsEditModalOpen(true);
   };
 
@@ -519,6 +547,12 @@ export default function History() {
                         <tbody className="divide-y divide-[#D6B56D]/25 dark:divide-[#F4E7C5]/10">
                           {sortedTransactions.map((item) => {
                             const disabledActions = !canEditOrDelete(item);
+                            const displayTitle = getDisplayTitle(item);
+                            const categoryDisplayLabel =
+                              getCategoryDisplayLabel(item);
+
+                            const showCategorySubtitle =
+                              categoryDisplayLabel !== displayTitle;
 
                             return (
                               <tr
@@ -550,12 +584,14 @@ export default function History() {
 
                                     <div className="min-w-0">
                                       <p className="font-black text-sm text-[#263B2B] dark:text-[#F4E7C5] truncate">
-                                        {getDisplayTitle(item)}
+                                        {displayTitle}
                                       </p>
 
-                                      <p className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase tracking-wider">
-                                        {getTypeLabel(item)}
-                                      </p>
+                                      {showCategorySubtitle && (
+                                        <p className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase tracking-wider">
+                                          {categoryDisplayLabel}
+                                        </p>
+                                      )}
                                     </div>
                                   </div>
                                 </td>
@@ -764,18 +800,25 @@ export default function History() {
             variant="danger"
           />
 
-          <EditTransactionModal
-            isOpen={isEditModalOpen}
-            onClose={() => {
-              setIsEditModalOpen(false);
-              setEditingTransaction(null);
-            }}
-            transactionData={editingTransaction}
-            onSuccess={() => fetchHistory(1)}
-          />
+          {isEditModalOpen && editingTransaction && (
+            <EditTransactionModal
+              key={editingTransaction.id}
+              isOpen
+              onClose={() => {
+                setIsEditModalOpen(false);
+                setEditingTransaction(null);
+              }}
+              transactionData={editingTransaction}
+              onSuccess={async () => {
+                setIsEditModalOpen(false);
+                setEditingTransaction(null);
+                await fetchHistory(1);
+              }}
+            />
+          )}
 
           {isDetailOpen && selectedTransaction && (
-            <div className="fixed inset-0 z-[1000] bg-[#FDE2D5]/50 backdrop-blur-xl flex items-center justify-center p-4">
+            <div className="fixed inset-0 z-[1000] bg-[#FFF4D8] dark:bg-[#1F2E24] backdrop-blur-md flex items-center justify-center p-4">
               <TransactionDetail
                 transaction={selectedTransaction}
                 onClose={() => {

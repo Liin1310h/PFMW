@@ -6,13 +6,15 @@ interface ModalPortalProps {
 }
 
 export default function ModalPortal({ children }: ModalPortalProps) {
-  const [mounted, setMounted] = useState(false);
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
-    setMounted(true);
+    const target = document.getElementById("layout-main");
+
+    setPortalTarget(target || document.body);
   }, []);
 
-  if (!mounted) return null;
+  if (!portalTarget) return null;
 
-  return createPortal(children, document.body);
+  return createPortal(children, portalTarget);
 }

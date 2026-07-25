@@ -1,3 +1,5 @@
+import type { SpendingPriority as SpendingPriorityValue } from "./enum";
+
 /**
  * ! Dto nhận từ API để hiển thị trên dashboard của admin
  */
@@ -9,7 +11,7 @@ export interface AdminDashboardDto {
   totalTransactions: number;
   totalBudgets: number;
   activeLoans: number;
-  systemCategories: number;
+  categoryTemplates?: number;
   userCategories: number;
   monthlyUsers: MonthlyStatDto[];
   monthlyTransactions: MonthlyStatDto[];
@@ -51,9 +53,12 @@ export interface AdminUserQueryDto {
     | "createdAt"
     | "fullName"
     | "email"
+    | "role"
+    | "isActive"
     | "lastLoginAt"
     | "transactionCount"
     | "accountCount"
+    | "budgetCount"
     | "loanCount";
 
   sortDirection?: "asc" | "desc";
@@ -67,7 +72,7 @@ export interface AdminUserListItemDto {
   id: number;
   fullName: string;
   email: string;
-  role: "Admin" | "User" | string;
+  role: "Admin" | "User";
   isActive: boolean;
   createdAt: string;
   lastLoginAt?: string | null;
@@ -82,7 +87,7 @@ export interface AdminUserDetailDto {
   id: number;
   fullName: string;
   email: string;
-  role: "Admin" | "User" | string;
+  role: "Admin" | "User";
   isActive: boolean;
   createdAt: string;
   lastLoginAt?: string | null;
@@ -99,51 +104,55 @@ export interface AdminUpdateUserStatusRequest {
 }
 
 export interface AdminUpdateUserRoleRequest {
-  role: "Admin" | "User" | string;
+  role: "Admin" | "User";
 }
 
 /**
  * ! DTO liên quan đến quản lý category
  */
-export interface AdminCategoryRequest {
-  name: string;
-  icon: string;
-  color: string;
-  description?: string | null;
-  keywords?: string | null;
-}
+export type AdminCategoryType = 1 | 2;
 
-export interface AdminCategory {
+export interface AdminCategoryTemplate {
   id: number;
+  code: string;
+  name: string;
+  type: AdminCategoryType;
+
+  parentTemplateId: number | null;
+
+  icon: string;
+  color: string;
+  description?: string | null;
+
+  isFallback: boolean;
+  isActive: boolean;
+  sortOrder: number;
+
+  createdAt: string;
+  updatedAt?: string | null;
+  spendingPriority: SpendingPriorityValue;
+  children: AdminCategoryTemplate[];
+}
+
+export interface CreateCategoryTemplatePayload {
+  code: string;
+  name: string;
+  type: AdminCategoryType;
+
+  parentTemplateId: number | null;
+
+  icon: string;
+  color: string;
+  description?: string | null;
+  spendingPriority?: SpendingPriorityValue;
+  sortOrder: number;
+}
+
+export interface UpdateCategoryTemplatePayload {
   name: string;
   icon: string;
   color: string;
   description?: string | null;
-  keywords?: string | null;
-  userId?: number | null;
-  transactionCount: number;
-}
-
-export interface AdminCategoryDetail {
-  id: number;
-  name: string;
-  icon: string;
-  color: string;
-
-  description?: string | null;
-  keywords?: string | null;
-
-  userId?: number | null;
-
-  transactionCount: number;
-  usedUserCount: number;
-  canDelete: boolean;
-  lastUsedAt?: string | null;
-
-  typeStats: AdminCategoryTypeStat[];
-}
-
-export interface AdminCategoryTypeStat {
-  type: string;
-  count: number;
+  spendingPriority?: SpendingPriorityValue;
+  sortOrder: number;
 }

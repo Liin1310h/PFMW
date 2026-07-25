@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import type { Account } from "../../types/account";
 import { transferBetweenAccounts } from "../../services/transactionsService";
 import { useSettings } from "../../context/SettingsContext";
 import { getExchangeRate } from "../../services/currencyService";
-import { formatInputByCurrency } from "../../utils/currencyFormatter";
+import {
+  formatInputByCurrency,
+  parseInputToNumber,
+} from "../../utils/currencyFormatter";
 import { ArrowRight, Banknote, Landmark, X } from "lucide-react";
 import SearchableSelect from "../Base/SearchableSelect";
 import AddAccountModal from "./AddAccountModal";
 import toast from "react-hot-toast";
 import { useTranslation } from "../../hook/useTranslation";
 import { formatMoney } from "../../utils/formatMoney";
+import { getErrorMessage } from "../../utils/getErrorMessage";
+import ModalPortal from "../Base/ModalPortal";
 
 export default function TransferModal({
   isOpen,
@@ -21,7 +25,7 @@ export default function TransferModal({
   isOpen: boolean;
   onClose: () => void;
   accounts: Account[];
-  onSuccess: () => void;
+  onSuccess: () => void | Promise<void>;
 }) {
   const { t } = useTranslation();
   const [fromAccountId, setFromAccountId] = useState<number | null>(null);
@@ -30,6 +34,7 @@ export default function TransferModal({
   const [note, setNote] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [rate, setRate] = useState<number>(0);
+  const [rateError, setRateError] = useState("");
   const [rateLoading, setRateLoading] = useState<boolean>(false);
 
   const { language } = useSettings();
@@ -57,64 +62,140 @@ export default function TransferModal({
     () => accounts.find((acc) => acc.id === toAccountId),
     [toAccountId, accounts],
   );
+  useEffect(() => {
+    if (!isOpen) return;
+
+    setFromAccountId(null);
+    setToAccountId(null);
+    setAmount("");
+    setNote("");
+
+    setRate(0);
+    setRateError("");
+    setError("");
+
+    setSearchFromAccTerm("");
+    setSearchToAccTerm("");
+
+    setIsFromAccFocused(false);
+    setIsToAccFocused(false);
+    setIsFromAccDropdownOpen(false);
+    setIsToAccDropdownOpen(false);
+  }, [isOpen]);
 
   useEffect(() => {
-    if (!fromAccount || !toAccount) return;
+    let cancelled = false;
 
-    if (fromAccount.currency === toAccount.currency) {
-      setRate(1);
+    setRate(0);
+    setRateError("");
+
+    if (!fromAccount || !toAccount) {
+      setRateLoading(false);
       return;
     }
 
-    const getRate = async () => {
+    if (fromAccount.currency === toAccount.currency) {
+      setRate(1);
+      setRateLoading(false);
+      return;
+    }
+
+    const fetchRate = async () => {
       setRateLoading(true);
+
       try {
-        const res = await getExchangeRate(
+        const response = await getExchangeRate(
           fromAccount.currency,
-          toAccount?.currency,
+          toAccount.currency,
         );
-        setRate(res.result);
+
+        const nextRate = Number(response.result);
+
+        if (!Number.isFinite(nextRate) || nextRate <= 0) {
+          throw new Error("Tỷ giá trả về không hợp lệ.");
+        }
+
+        if (!cancelled) {
+          setRate(nextRate);
+        }
       } catch (error) {
-        console.log("Lỗi lấy tỷ giá: ", error);
+        console.error("Lỗi lấy tỷ giá:", error);
+
+        if (!cancelled) {
+          setRate(0);
+          setRateError("Không thể lấy tỷ giá. Vui lòng thử lại.");
+        }
       } finally {
-        setRateLoading(false);
+        if (!cancelled) {
+          setRateLoading(false);
+        }
       }
     };
 
-    getRate();
+    void fetchRate();
+
+    return () => {
+      cancelled = true;
+    };
   }, [fromAccount, toAccount]);
 
-  const parseRawAmount = (str: string) => {
-    return Number(str.replace(/\D/g, ""));
-  };
+  const rawAmount = useMemo(() => {
+    if (!amount.trim()) return 0;
 
-  const convertedAmount = useMemo(() => {
-    const rawAmount = parseRawAmount(amount);
+    const parsed = parseInputToNumber(amount, fromAccount?.currency || "VND");
 
-    if (!fromAccount || !toAccount) return 0;
-    if (fromAccount.currency === toAccount.currency) return rawAmount;
+    return Number.isFinite(parsed) ? parsed : 0;
+  }, [amount, fromAccount?.currency]);
+
+  const convertedAmount = useMemo<number | null>(() => {
+    if (!fromAccount || !toAccount || rawAmount <= 0) {
+      return null;
+    }
+
+    if (fromAccount.currency === toAccount.currency) {
+      return rawAmount;
+    }
+
+    if (!Number.isFinite(rate) || rate <= 0) {
+      return null;
+    }
 
     return rawAmount * rate;
-  }, [fromAccount, toAccount, amount, rate]);
-
-  const rawAmount = useMemo(() => parseRawAmount(amount), [amount]);
+  }, [fromAccount, toAccount, rawAmount, rate]);
 
   const fromAfter = fromAccount ? fromAccount.balance - rawAmount : 0;
-  const toAfter = toAccount ? toAccount.balance + convertedAmount : 0;
 
-  const validate = () => {
-    if (!fromAccountId || !toAccountId) {
+  const toAfter =
+    toAccount && convertedAmount !== null
+      ? toAccount.balance + convertedAmount
+      : (toAccount?.balance ?? 0);
+
+  const validate = (): boolean => {
+    if (!fromAccount || !toAccount) {
       toast.error(t.transfer.selectBothAccounts);
       return false;
     }
 
-    if (fromAccountId === toAccountId) {
+    if (fromAccount.id === toAccount.id) {
       toast.error(t.transfer.cannotTransferToSameAccount);
       return false;
     }
 
-    if (Number(amount) <= 0) {
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
       toast.error(t.transfer.amountMustBeGreaterThanZero);
+      return false;
+    }
+
+    if (rawAmount > fromAccount.balance) {
+      toast.error(t.transfer.insufficientBalance);
+      return false;
+    }
+
+    if (
+      fromAccount.currency !== toAccount.currency &&
+      (rateLoading || rate <= 0)
+    ) {
+      toast.error("Chưa thể xác định tỷ giá chuyển đổi.");
       return false;
     }
 
@@ -131,59 +212,42 @@ export default function TransferModal({
     return () => clearTimeout(timer);
   }, [error]);
 
+  const sourceAccounts = useMemo(
+    () => accounts.filter((account) => account.id !== toAccountId),
+    [accounts, toAccountId],
+  );
+
+  const destinationAccounts = useMemo(
+    () => accounts.filter((account) => account.id !== fromAccountId),
+    [accounts, fromAccountId],
+  );
+
   const handleSubmit = async () => {
-    if (!fromAccountId || !toAccountId) {
-      toast.error(t.transfer.selectBothAccounts);
-      return;
-    }
-
-    if (fromAccountId === toAccountId) {
-      toast.error(t.transfer.cannotTransferToSameAccount);
-      return;
-    }
-
-    if (Number(amount) <= 0) {
-      toast.error(t.transfer.amountMustBeGreaterThanZero);
-      return;
-    }
-
     if (!validate()) return;
 
     setLoading(true);
 
     try {
-      const payload = {
-        fromAccountId,
-        toAccountId,
+      await transferBetweenAccounts({
+        fromAccountId: fromAccount!.id,
+        toAccountId: toAccount!.id,
         amount: rawAmount,
-        convertedAmount: convertedAmount,
-        note,
-        transactionDate: new Date(),
-      };
 
-      await transferBetweenAccounts(payload);
+        // Backend phải tự lấy tỷ giá và tính ConvertedAmount.
+        note: note.trim() || null,
+
+        transactionDate: new Date().toISOString(),
+      });
 
       toast.success(t.transfer.transferSuccessful);
-      onSuccess();
+
+      await onSuccess();
+      resetForm();
       onClose();
-
-      setFromAccountId(null);
-      setToAccountId(null);
-      setAmount("");
-      setNote("");
-
-      setSearchFromAccTerm("");
-      setSearchToAccTerm("");
-      setIsFromAccDropdownOpen(false);
-      setIsToAccDropdownOpen(false);
-      setError("");
-      setRate(0);
     } catch (error) {
-      toast.error(
-        `Transfer failed: ${
-          error instanceof Error ? error.message : "Unknown error"
-        }`,
-      );
+      console.error("Transfer account error:", error);
+
+      toast.error(getErrorMessage(error, "Không thể thực hiện chuyển tiền."));
     } finally {
       setLoading(false);
     }
@@ -198,7 +262,6 @@ export default function TransferModal({
     }
 
     setShowAddFromAccount(false);
-    setSearchToAccTerm("");
   };
 
   const handleAddToAccountSuccess = async (newAccount?: Account) => {
@@ -210,18 +273,43 @@ export default function TransferModal({
     }
 
     setShowAddToAccount(false);
+  };
+
+  const resetForm = () => {
+    setFromAccountId(null);
+    setToAccountId(null);
+    setAmount("");
+    setNote("");
+
+    setRate(0);
+    setRateError("");
+    setError("");
+
     setSearchFromAccTerm("");
+    setSearchToAccTerm("");
+
+    setIsFromAccFocused(false);
+    setIsToAccFocused(false);
+    setIsFromAccDropdownOpen(false);
+    setIsToAccDropdownOpen(false);
+  };
+
+  const handleClose = () => {
+    if (loading) return;
+
+    resetForm();
+    onClose();
   };
 
   if (!isOpen) return null;
 
-  return createPortal(
-    <>
+  return (
+    <ModalPortal>
       <div className="fixed inset-0 z-[999] flex items-center justify-center p-4">
         {/* BACKDROP */}
         <div
           className="absolute inset-0 bg-[#263B2B]/78 backdrop-blur-xl"
-          onClick={onClose}
+          onClick={handleClose}
         />
 
         {/* MODAL */}
@@ -251,7 +339,8 @@ export default function TransferModal({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
+              disabled={loading}
               className="h-10 w-10 rounded-2xl
             bg-[#F4E7C5]/70 text-[#263B2B]
             hover:bg-[#C86B3C] hover:text-[#FFF4D8]
@@ -275,11 +364,13 @@ export default function TransferModal({
                 </label>
 
                 <SearchableSelect
-                  items={accounts}
+                  items={sourceAccounts}
                   value={fromAccount || null}
                   placeholder={t.common.select}
                   onChange={(acc) => {
                     setFromAccountId(acc.id);
+                    setAmount("");
+                    setError("");
                   }}
                   getLabel={(acc) => acc.name}
                   getKey={(acc) => acc.id}
@@ -384,44 +475,23 @@ export default function TransferModal({
                 <input
                   type="text"
                   value={amount}
-                  onChange={(e) => {
-                    const inputValue = e.target.value;
-                    const rawValue = parseRawAmount(inputValue);
-                    const currentRawAmount = parseRawAmount(amount);
-
-                    setError("");
-
-                    if (rawValue < currentRawAmount) {
-                      setAmount(
-                        inputValue === ""
-                          ? ""
-                          : formatInputByCurrency(
-                              inputValue,
-                              fromAccount?.currency || "VND",
-                            ),
-                      );
-                      return;
-                    }
-
-                    if (
-                      rawValue === currentRawAmount &&
-                      inputValue.length > amount.length
-                    ) {
-                      setError(t.transfer.onlyNumbersError);
-                      return;
-                    }
-
-                    if (fromAccount && rawValue > fromAccount.balance) {
-                      setError(t.transfer.insufficientBalance);
-                      return;
-                    }
-
-                    const formatted = formatInputByCurrency(
-                      e.target.value,
+                  onChange={(event) => {
+                    const nextFormattedValue = formatInputByCurrency(
+                      event.target.value,
                       fromAccount?.currency || "VND",
                     );
 
-                    setAmount(formatted);
+                    setAmount(nextFormattedValue);
+                    setError("");
+
+                    const nextRawAmount = parseInputToNumber(
+                      nextFormattedValue || "0",
+                      fromAccount?.currency || "VND",
+                    );
+
+                    if (fromAccount && nextRawAmount > fromAccount.balance) {
+                      setError(t.transfer.insufficientBalance);
+                    }
                   }}
                   className="w-full h-14 text-center text-sm font-black p-3
                 bg-[#FFF9E8] dark:bg-[#263B2B]/80
@@ -439,20 +509,32 @@ export default function TransferModal({
                   </div>
                 )}
 
-                {!error && fromAccount && toAccount && rawAmount > 0 && (
-                  <div className="mt-2 text-xs text-center bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10 p-3 rounded-2xl border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 text-[#7A6F45] dark:text-[#F4E7C5]/70">
-                    {formatMoney(rawAmount, fromAccount.currency)} →{" "}
-                    <b className="text-[#6F8F72]">
-                      {formatMoney(convertedAmount, toAccount.currency)}
-                    </b>
-                    {fromAccount.currency !== toAccount.currency && (
-                      <div className="text-[10px] text-[#6F8F72] dark:text-[#D6B56D] font-bold mt-1">
-                        {rateLoading
-                          ? t.rate.rating
-                          : `1 ${fromAccount.currency} = ${rate} ${toAccount.currency}`}
-                      </div>
-                    )}
-                  </div>
+                {!error &&
+                  fromAccount &&
+                  toAccount &&
+                  rawAmount > 0 &&
+                  convertedAmount !== null && (
+                    <div className="mt-2 text-xs text-center bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10 p-3 rounded-2xl border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 text-[#7A6F45] dark:text-[#F4E7C5]/70">
+                      {formatMoney(rawAmount, fromAccount.currency)} →{" "}
+                      <b className="text-[#6F8F72]">
+                        {formatMoney(convertedAmount, toAccount.currency)}
+                      </b>
+                      {fromAccount.currency !== toAccount.currency && (
+                        <div className="mt-1 text-[10px] font-bold text-[#6F8F72] dark:text-[#D6B56D]">
+                          1 {fromAccount.currency} ={" "}
+                          {rate.toLocaleString("vi-VN", {
+                            maximumFractionDigits: 6,
+                          })}{" "}
+                          {toAccount.currency}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                {rateError && fromAccount && toAccount && (
+                  <p className="mt-2 text-center text-[10px] font-black text-[#C86B3C]">
+                    {rateError}
+                  </p>
                 )}
               </div>
 
@@ -464,11 +546,12 @@ export default function TransferModal({
                 </label>
 
                 <SearchableSelect
-                  items={accounts}
+                  items={destinationAccounts}
                   value={toAccount || null}
                   placeholder={t.common.select}
-                  onChange={(acc) => {
-                    setToAccountId(acc.id);
+                  onChange={(account) => {
+                    setToAccountId(account.id);
+                    setError("");
                   }}
                   getLabel={(acc) => acc.name}
                   getKey={(acc) => acc.id}
@@ -544,9 +627,10 @@ export default function TransferModal({
                       </span>
                     </div>
 
-                    {rawAmount > 0 && (
+                    {convertedAmount !== null && (
                       <div className="flex justify-between text-[#6F8F72] font-black">
                         <span>{t.transfer.afterReceive}</span>
+
                         <span>{formatMoney(toAfter, toAccount.currency)}</span>
                       </div>
                     )}
@@ -614,7 +698,6 @@ export default function TransferModal({
         onSuccess={handleAddToAccountSuccess}
         initialData={null}
       />
-    </>,
-    document.body,
+    </ModalPortal>
   );
 }
