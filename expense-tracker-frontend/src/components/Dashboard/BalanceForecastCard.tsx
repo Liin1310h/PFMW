@@ -39,21 +39,31 @@ export default function BalanceForecastCard({ currency, reloadKey }: Props) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      setLoading(true);
-      setFailed(false);
-      setForecast(await getBalanceForecast(currency));
-    } catch (error) {
-      console.error("Balance forecast load error:", error);
-      setForecast(null);
-      setFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [currency]);
+  const fetchForecast = useCallback(
+    () =>
+      getBalanceForecast(currency)
+        .then((result) => {
+          setForecast(result);
+          setFailed(false);
+        })
+        .catch((error) => {
+          console.error("Balance forecast load error:", error);
+          setForecast(null);
+          setFailed(true);
+        })
+        .finally(() => setLoading(false)),
+    [currency],
+  );
 
-  useEffect(() => void load(), [load, reloadKey]);
+  // Tải khi đổi tiền tệ hoặc khi trang vừa ghi giao dịch (reloadKey đổi).
+  useEffect(() => {
+    void fetchForecast();
+  }, [fetchForecast, reloadKey]);
+
+  const load = () => {
+    setLoading(true);
+    void fetchForecast();
+  };
 
   const money = (value: number) =>
     formatMoney(value, forecast?.currency ?? currency, language);
@@ -74,7 +84,7 @@ export default function BalanceForecastCard({ currency, reloadKey }: Props) {
         </h2>
         <button
           type="button"
-          onClick={() => void load()}
+          onClick={load}
           disabled={loading}
           aria-label={t.dashboard.recalculate}
           className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-55"
@@ -93,7 +103,7 @@ export default function BalanceForecastCard({ currency, reloadKey }: Props) {
           <p className="text-sm text-muted">{t.balanceForecast.failed}</p>
           <button
             type="button"
-            onClick={() => void load()}
+            onClick={load}
             className="btn-secondary mt-4"
           >
             {t.dashboard.retry}
