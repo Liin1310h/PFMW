@@ -46,6 +46,32 @@ public sealed class ForecastController : ControllerBase
     }
 
     /// <summary>
+    /// Dự báo số dư theo khoảng cho 7–90 ngày tới (mặc định 30 ngày):
+    /// số dư cuối mỗi ngày nằm trong khoảng 80%, kèm xác suất bị âm tiền.
+    /// </summary>
+    [HttpGet("balance")]
+    public async Task<ActionResult<BalanceForecastDto>> GetBalanceForecast(
+        [FromQuery] BalanceForecastQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result =
+                await _forecastAnalysisService.GetBalanceForecastAsync(
+                    GetCurrentUserId(),
+                    query,
+                    cancellationToken);
+
+            return Ok(result);
+        }
+        catch (ArgumentException error)
+            when (error.ParamName == nameof(query))
+        {
+            return BadRequest(new { Message = error.Message });
+        }
+    }
+
+    /// <summary>
     /// Lấy tập dữ liệu lịch sử được sử dụng cho dự báo.
     /// Chủ yếu phục vụ kiểm tra và phát triển.
     /// </summary>

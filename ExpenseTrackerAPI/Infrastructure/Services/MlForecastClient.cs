@@ -15,12 +15,29 @@ public sealed class MlForecastClient : IMlForecastClient
         _httpClient = httpClient;
     }
 
-    public async Task<MlForecastResponseDto> ForecastAsync(
+    public Task<MlForecastResponseDto> ForecastAsync(
         MlForecastRequestDto request,
         CancellationToken cancellationToken = default)
+        => PostAsync<MlForecastRequestDto, MlForecastResponseDto>(
+            "api/ai/forecast-7days",
+            request,
+            cancellationToken);
+
+    public Task<MlBalanceForecastResponseDto> BalanceForecastAsync(
+        MlBalanceForecastRequestDto request,
+        CancellationToken cancellationToken = default)
+        => PostAsync<MlBalanceForecastRequestDto, MlBalanceForecastResponseDto>(
+            "api/ai/balance-forecast",
+            request,
+            cancellationToken);
+
+    private async Task<TResponse> PostAsync<TRequest, TResponse>(
+        string path,
+        TRequest request,
+        CancellationToken cancellationToken)
     {
         using var response = await _httpClient.PostAsJsonAsync(
-            "api/ai/forecast-7days",
+            path,
             request,
             cancellationToken);
 
@@ -37,7 +54,7 @@ public sealed class MlForecastClient : IMlForecastClient
         }
 
         var result = await response.Content
-            .ReadFromJsonAsync<MlForecastResponseDto>(
+            .ReadFromJsonAsync<TResponse>(
                 cancellationToken: cancellationToken);
 
         return result

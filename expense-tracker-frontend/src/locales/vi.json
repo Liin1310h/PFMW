@@ -210,6 +210,21 @@
     "forecastEmpty": "Chưa đủ dữ liệu để dự báo. Ghi chi tiêu vài ngày, hoặc trả lời 3 câu hỏi ngắn để có dự báo ngay.",
     "surveyLink": "Trả lời khảo sát để dự báo sát hơn"
   },
+  "balanceForecast": {
+    "title": "Số dư {days} ngày tới",
+    "range": "{percent}% khả năng còn {lower} đến {upper} vào ngày {date}.",
+    "lowest": "Thấp nhất trong kỳ, mức giữa",
+    "chanceNegative": "Khả năng có lúc âm tiền",
+    "legendRange": "Khoảng {percent}%",
+    "legendMedian": "Mức giữa",
+    "needAccount": "Thêm tài khoản để xem số dư dự kiến.",
+    "failed": "Chưa tải được dự báo số dư. Hãy thử lại sau ít phút.",
+    "estimatedIncome": "Đã tính {name} {amount} vào ngày {date}, đoán từ các tháng trước.",
+    "noIncome": "Chưa thấy khoản thu đều đặn nào, nên dự báo chưa tính lương hay trợ cấp.",
+    "coldStart": "Mới có ít ngày ghi chép nên khoảng còn rộng. Ghi đủ các khoản chi để dự báo sát hơn.",
+    "shortHistory": "Lịch sử ghi chép còn ngắn nên khoảng còn rộng.",
+    "missingRecords": "Dự báo chỉ đúng khi bạn ghi đủ các khoản chi."
+  },
   "record": {
     "addSuccess": "Giao dịch đã được lưu thành công!",
     "addLoanSuccess": "Khoản vay đã được lưu thành công!",
