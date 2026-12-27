@@ -20,39 +20,39 @@ export const MyAreaChart = ({ data }: { data: any[] }) => (
   >
     <defs>
       <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
-        <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+        <stop offset="5%" stopColor="rgb(var(--primary))" stopOpacity={0.3} />
+        <stop offset="95%" stopColor="rgb(var(--primary))" stopOpacity={0} />
       </linearGradient>
     </defs>
     <CartesianGrid
       strokeDasharray="3 3"
       vertical={false}
-      stroke="#e2e8f0"
+      stroke="rgb(var(--line))"
       opacity={0.2}
     />
     <XAxis
       dataKey="day"
       axisLine={false}
       tickLine={false}
-      tick={{ fill: "#94a3b8", fontSize: 12 }}
+      tick={{ fill: "rgb(var(--muted))", fontSize: 12 }}
     />
     <YAxis
       axisLine={false}
       tickLine={false}
-      tick={{ fill: "#94a3b8", fontSize: 10 }}
+      tick={{ fill: "rgb(var(--muted))", fontSize: 10 }}
     />
     <Tooltip
       contentStyle={{
         borderRadius: "15px",
         border: "none",
-        backgroundColor: "#1e293b",
+        backgroundColor: "rgb(var(--ink))",
         color: "#fff",
       }}
     />
     <Area
       type="monotone"
       dataKey="val"
-      stroke="#6366f1"
+      stroke="rgb(var(--primary))"
       strokeWidth={3}
       fill="url(#chartGradient)"
       isAnimationActive={false}

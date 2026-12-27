@@ -1,13 +1,12 @@
+import { getT } from "../utils/i18n";
+import API from "./api";
+
 export const uploadImages = async (
   files: File[],
   onProgress?: (percent: number) => void,
 ): Promise<string[]> => {
-  const sigRes = await fetch("http://localhost:5000/api/media/signature", {
-    headers: {
-      Authorization: `Bearer ${localStorage.getItem("token")}`,
-    },
-  });
-  const { timestamp, signature, apiKey, cloudName } = await sigRes.json();
+  const { data: signatureData } = await API.get("/media/signature");
+  const { timestamp, signature, apiKey, cloudName } = signatureData;
 
   let uploaded = 0;
 
@@ -26,6 +25,10 @@ export const uploadImages = async (
         body: formData,
       },
     );
+
+    if (!res.ok) {
+      throw new Error(getT().common.couldNotUploadThePhotoPlease);
+    }
 
     const data = await res.json();
 

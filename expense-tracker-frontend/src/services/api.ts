@@ -1,8 +1,11 @@
+import { getT } from "../utils/i18n";
+import { translateServerText } from "../utils/serverText";
 import axios from "axios";
+import { API_ORIGIN } from "../config/api";
 import { emitAccountLocked } from "../events/authEvents";
 
 const API = axios.create({
-  baseURL: "http://localhost:5000/api",
+  baseURL: `${API_ORIGIN}/api`,
 });
 
 // tự động gắn token vào header
@@ -22,11 +25,18 @@ let isHandlingAccountLocked = false;
 API.interceptors.response.use(
   (response) => response,
   (error) => {
+    const data = error.response?.data;
+    if (typeof data === "string") {
+      error.response.data = translateServerText(data);
+    } else if (typeof data?.message === "string") {
+      data.message = translateServerText(data.message);
+    }
+
     const status = error.response?.status;
     const code = error.response?.data?.code;
     const message =
       error.response?.data?.message ||
-      "Đã có lỗi xảy ra. Vui lòng liên hệ quản trị viên.";
+      getT().common.somethingWentWrongPleaseContactAn;
 
     // Trường hợp tài khoản bị khoá
     if (status === 403 && code === "ACCOUNT_LOCKED") {

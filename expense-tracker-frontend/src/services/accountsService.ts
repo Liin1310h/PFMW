@@ -1,3 +1,4 @@
+import { fillText, getT } from "../utils/i18n";
 import API from "./api";
 import type { Account } from "../types/account";
 
@@ -158,7 +159,7 @@ export async function deleteAccount(id: number): Promise<void> {
 
 function validateAccountId(id: number): void {
   if (!Number.isInteger(id) || id <= 0) {
-    throw new Error("ID tài khoản không hợp lệ.");
+    throw new Error(getT().account.theAccountIdIsNotValid);
   }
 }
 
@@ -195,13 +196,13 @@ export async function getBanks(): Promise<Bank[]> {
     });
 
     if (!response.ok) {
-      throw new Error(`VietQR trả về HTTP ${response.status}.`);
+      throw new Error(fillText(getT().account.vietqrReturnedHttp, response.status));
     }
 
     const result = (await response.json()) as VietQrBanksResponse;
 
     if (result.code !== "00" || !Array.isArray(result.data)) {
-      throw new Error(result.desc || "Không thể lấy danh sách ngân hàng.");
+      throw new Error(result.desc || getT().account.couldNotGetTheListOf);
     }
 
     return result.data;

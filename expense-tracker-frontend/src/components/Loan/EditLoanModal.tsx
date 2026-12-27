@@ -39,56 +39,17 @@ import {
   type PaymentAllocationStrategy as PaymentAllocationStrategyValue,
 } from "../../types/enum";
 import { getErrorMessage } from "../../utils/getErrorMessage";
+import {
+  formatDate,
+  hasAnyRepayment,
+  toIsoFromLocalDate,
+  toLocalDateInput,
+} from "./loanModalHelpers";
 
 interface Props {
   loan: LoanResponse;
   onClose: () => void;
   onSuccess: () => void | Promise<void>;
-}
-
-function toLocalDateInput(date?: string | null) {
-  if (!date) return "";
-
-  const d = new Date(date);
-  if (Number.isNaN(d.getTime())) return "";
-
-  const offset = d.getTimezoneOffset();
-  const local = new Date(d.getTime() - offset * 60000);
-
-  return local.toISOString().slice(0, 10);
-}
-
-function toIsoFromLocalDate(date: string) {
-  const localDate = new Date(`${date}T00:00:00`);
-
-  if (Number.isNaN(localDate.getTime())) {
-    return null;
-  }
-
-  return localDate.toISOString();
-}
-
-function formatDate(date?: string | null) {
-  if (!date) return "-";
-
-  const d = new Date(date);
-
-  if (Number.isNaN(d.getTime())) return "-";
-
-  return d.toLocaleDateString("vi-VN");
-}
-
-function hasAnyRepayment(loan: LoanResponse) {
-  return loan.schedules.some((schedule) => {
-    return (
-      schedule.isPaid ||
-      schedule.paidTotalAmount > 0 ||
-      schedule.paidPrincipalAmount > 0 ||
-      schedule.paidInterestAmount > 0 ||
-      schedule.paidFeeAmount > 0 ||
-      schedule.paidPenaltyAmount > 0
-    );
-  });
 }
 
 export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
@@ -183,10 +144,10 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
   const [loading, setLoading] = useState(false);
 
   const inputClass =
-    "w-full bg-[#FFF9E8] dark:bg-[#263B2B]/80 text-[#263B2B] dark:text-[#F4E7C5] border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10 py-3 px-4 rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-[#C86B3C]/30 placeholder:text-[#8B7A4B]/60 transition-all disabled:opacity-60 disabled:cursor-not-allowed";
+    "w-full bg-surface text-ink border border-line py-3 px-4 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-primary/30 placeholder:text-muted transition-all disabled:opacity-60 disabled:cursor-not-allowed";
 
   const labelClass =
-    "text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] flex items-center gap-2 ml-1 tracking-wider";
+    "text-sm font-medium text-muted flex items-center gap-2 ml-1 ";
 
   const handleRepaymentMethodChange = (value: RepaymentMethodValue) => {
     setRepaymentMethod(value);
@@ -218,17 +179,17 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
 
     if (!lockedScheduleFields) {
       if (!duration || Number.isNaN(parsedDuration) || parsedDuration <= 0) {
-        toast.error("Kỳ hạn không hợp lệ.");
+        toast.error(t.loan.theTermIsNotValid);
         return;
       }
 
       if (!startDate) {
-        toast.error("Ngày bắt đầu không hợp lệ.");
+        toast.error(t.common.theStartDateIsNotValid);
         return;
       }
 
       if (!toIsoFromLocalDate(startDate)) {
-        toast.error("Ngày bắt đầu không hợp lệ.");
+        toast.error(t.common.theStartDateIsNotValid);
         return;
       }
 
@@ -238,7 +199,7 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
         repaymentMethod !== RepaymentMethod.SinglePayment
       ) {
         toast.error(
-          "Kỳ hạn theo ngày chỉ hỗ trợ khoản vay không lãi hoặc trả một lần cuối kỳ.",
+          t.loan.termsInDaysAreOnlyAvailable,
         );
         return;
       }
@@ -247,7 +208,7 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
         paymentDayOfMonth !== "" &&
         (Number(paymentDayOfMonth) < 1 || Number(paymentDayOfMonth) > 31)
       ) {
-        toast.error("Ngày trả nợ trong tháng phải từ 1 đến 31.");
+        toast.error(t.loan.theMonthlyPaymentDayMustBe);
         return;
       }
     }
@@ -259,7 +220,7 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
       isRecurringReminder &&
       (Number.isNaN(parsedReminderBeforeDays) || parsedReminderBeforeDays < 0)
     ) {
-      toast.error("Số ngày nhắc trước hạn không hợp lệ.");
+      toast.error(t.loan.theNumberOfDaysToRemind);
       return;
     }
 
@@ -270,7 +231,7 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
       parsedLateFeeRate !== null &&
       (Number.isNaN(parsedLateFeeRate) || parsedLateFeeRate < 0)
     ) {
-      toast.error("Phí/phạt trả chậm không hợp lệ.");
+      toast.error(t.loan.theLateFeeIsNotValid);
       return;
     }
 
@@ -281,7 +242,7 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
       parsedPrepaymentFeeRate !== null &&
       (Number.isNaN(parsedPrepaymentFeeRate) || parsedPrepaymentFeeRate < 0)
     ) {
-      toast.error("Phí trả trước hạn không hợp lệ.");
+      toast.error(t.loan.thePrepaymentFeeIsNotValid);
       return;
     }
 
@@ -336,38 +297,29 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
   };
 
   return (
-    <ModalPortal>
+    <ModalPortal onClose={onClose}>
       <div className="absolute inset-0 z-[1000] flex items-center justify-center p-4">
         <div
-          className="absolute inset-0 bg-[#FFF9E8]/85 dark:bg-[#263B2B]/75 backdrop-blur-md animate-in fade-in duration-300 h-full w-full"
+          className="absolute inset-0 bg-scrim duration-300 h-full w-full"
           onClick={onClose}
         />
 
         <div
-          className="relative w-full max-w-2xl max-h-[90vh]
-          rounded-[2rem]
-          bg-[#FFF9E8] dark:bg-[#263B2B]
-          border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-          shadow-[0_30px_90px_rgba(0,0,0,0.38)]
-          overflow-hidden flex flex-col
-          animate-in zoom-in-95 duration-200"
+          className="relative w-full max-w-2xl max-h-[90vh] rounded-xl bg-surface border border-line shadow-overlay overflow-hidden flex flex-col duration-200"
         >
-          <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/16 blur-3xl" />
 
-          <div className="relative z-10 px-6 py-5 text-[#263B2B] dark:text-[#F4E7C5] border-b border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 shrink-0">
-            <h2 className="mt-1 text-lg font-black uppercase">
+          <div className="relative z-10 px-6 py-5 text-ink border-b border-line shrink-0">
+            <h2 className="mt-1 text-lg font-semibold">
               {t.loan.editLoan}
             </h2>
 
-            <p className="mt-1 text-[11px] font-bold text-[#6F8F72] dark:text-[#D6B56D]">
-              Ngày đáo hạn hiện tại: {formatDate(loan.dueDate)}
+            <p className="mt-1 text-sm font-medium text-muted">
+              {t.loan.currentDueDate} {formatDate(loan.dueDate)}
             </p>
 
             {lockedScheduleFields && (
-              <p className="mt-2 text-xs font-bold text-[#C86B3C]">
-                Khoản vay đã phát sinh thanh toán. Các trường ảnh hưởng đến lịch
-                trả nợ sẽ bị khóa.
+              <p className="mt-2 text-sm font-medium text-primary">
+                {t.loan.thisLoanAlreadyHasPaymentsFields}
               </p>
             )}
 
@@ -375,14 +327,7 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="absolute top-4 right-4 h-10 w-10 rounded-2xl
-              bg-[#F4E7C5]/70 text-[#263B2B]
-              hover:bg-[#C86B3C] hover:text-[#FFF4D8]
-              dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]
-              dark:hover:bg-[#C86B3C]
-              transition-all active:scale-95
-              flex items-center justify-center
-              disabled:opacity-50"
+              className="absolute top-4 right-4 h-10 w-10 rounded-lg bg-subtle text-ink hover:bg-subtle hover:text-ink transition-all flex items-center justify-center disabled:opacity-50"
             >
               <X size={18} />
             </button>
@@ -392,7 +337,7 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className={labelClass}>
-                  <User size={12} className="text-[#C86B3C]" />
+                  <User size={12} className="text-primary" />
                   {t.loan.counterParty}
                 </label>
 
@@ -406,8 +351,8 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
 
               <div className="space-y-2">
                 <label className={labelClass}>
-                  <Building2 size={12} className="text-[#C86B3C]" />
-                  Loại đối tượng
+                  <Building2 size={12} className="text-primary" />
+                  {t.loan.typeOfParty}
                 </label>
 
                 <select
@@ -419,20 +364,20 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
                   }
                   className={inputClass}
                 >
-                  <option value={LoanCounterPartyType.Personal}>Cá nhân</option>
-                  <option value={LoanCounterPartyType.Bank}>Ngân hàng</option>
+                  <option value={LoanCounterPartyType.Personal}>{t.common.person}</option>
+                  <option value={LoanCounterPartyType.Bank}>{t.common.bank}</option>
                   <option value={LoanCounterPartyType.Merchant}>
-                    Cửa hàng
+                    {t.loan.shop}
                   </option>
-                  <option value={LoanCounterPartyType.Other}>Khác</option>
+                  <option value={LoanCounterPartyType.Other}>{t.common.other}</option>
                 </select>
               </div>
             </div>
 
             <div className="space-y-2">
               <label className={labelClass}>
-                <Calculator size={12} className="text-[#C86B3C]" />
-                Phương thức trả nợ
+                <Calculator size={12} className="text-primary" />
+                {t.common.repaymentMethod}
               </label>
 
               <select
@@ -445,21 +390,21 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
                 disabled={lockedScheduleFields}
                 className={inputClass}
               >
-                <option value={RepaymentMethod.NoInterest}>Không lãi</option>
+                <option value={RepaymentMethod.NoInterest}>{t.common.interestFree}</option>
                 <option value={RepaymentMethod.SinglePayment}>
-                  Trả một lần cuối kỳ
+                  {t.common.repayOnceAtTheEnd}
                 </option>
                 <option value={RepaymentMethod.FlatRateInstallment}>
-                  Trả góp lãi phẳng
+                  {t.common.instalmentsFlatInterest}
                 </option>
                 <option value={RepaymentMethod.EqualPrincipal}>
-                  Gốc đều, lãi giảm dần
+                  {t.loan.equalPrincipalDecreasingInterest}
                 </option>
                 <option value={RepaymentMethod.EqualPayment}>
-                  Trả góp đều
+                  {t.loan.equalInstalments}
                 </option>
                 <option value={RepaymentMethod.InterestOnly}>
-                  Trả lãi định kỳ, cuối kỳ trả gốc
+                  {t.loan.regularInterestPrincipalAtTheEnd}
                 </option>
               </select>
             </div>
@@ -467,7 +412,7 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className={labelClass}>
-                  <Percent size={12} className="text-[#C86B3C]" />
+                  <Percent size={12} className="text-primary" />
                   {t.loan.interestRate}
                 </label>
 
@@ -487,7 +432,7 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
 
               <div className="space-y-2">
                 <label className={labelClass}>
-                  <Percent size={12} className="text-[#C86B3C]" />
+                  <Percent size={12} className="text-primary" />
                   {t.loan.interestUnit}
                 </label>
 
@@ -502,11 +447,11 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
                   }
                   className={inputClass}
                 >
-                  <option value={InterestUnit.PercentPerYear}>% / năm</option>
+                  <option value={InterestUnit.PercentPerYear}>{t.loan.year2}</option>
                   <option value={InterestUnit.PercentPerMonth}>
-                    % / tháng
+                    {t.loan.month2}
                   </option>
-                  <option value={InterestUnit.PercentPerDay}>% / ngày</option>
+                  <option value={InterestUnit.PercentPerDay}>{t.loan.day2}</option>
                 </select>
               </div>
             </div>
@@ -514,8 +459,8 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-2">
                 <label className={labelClass}>
-                  <CalendarDays size={12} className="text-[#C86B3C]" />
-                  Ngày bắt đầu
+                  <CalendarDays size={12} className="text-primary" />
+                  {t.common.startDate}
                 </label>
 
                 <input
@@ -529,7 +474,7 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
 
               <div className="space-y-2">
                 <label className={labelClass}>
-                  <Timer size={12} className="text-[#C86B3C]" />
+                  <Timer size={12} className="text-primary" />
                   {t.loan.term}
                 </label>
 
@@ -545,8 +490,8 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
 
               <div className="space-y-2">
                 <label className={labelClass}>
-                  <Timer size={12} className="text-[#C86B3C]" />
-                  Đơn vị kỳ hạn
+                  <Timer size={12} className="text-primary" />
+                  {t.loan.termUnit}
                 </label>
 
                 <select
@@ -557,9 +502,9 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
                   disabled={lockedScheduleFields}
                   className={inputClass}
                 >
-                  <option value={DurationUnit.Day}>Ngày</option>
-                  <option value={DurationUnit.Month}>Tháng</option>
-                  <option value={DurationUnit.Year}>Năm</option>
+                  <option value={DurationUnit.Day}>{t.dashboard.day}</option>
+                  <option value={DurationUnit.Month}>{t.common.month}</option>
+                  <option value={DurationUnit.Year}>{t.common.year}</option>
                 </select>
               </div>
             </div>
@@ -567,8 +512,8 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className={labelClass}>
-                  <CalendarDays size={12} className="text-[#C86B3C]" />
-                  Ngày trả trong tháng
+                  <CalendarDays size={12} className="text-primary" />
+                  {t.loan.paymentDayOfTheMonth}
                 </label>
 
                 <input
@@ -578,15 +523,15 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
                   value={paymentDayOfMonth}
                   onChange={(e) => setPaymentDayOfMonth(e.target.value)}
                   disabled={lockedScheduleFields}
-                  placeholder="VD: 5, 10, 25..."
+                  placeholder={t.loan.eG51025}
                   className={inputClass}
                 />
               </div>
 
               <div className="space-y-2">
                 <label className={labelClass}>
-                  <ShieldCheck size={12} className="text-[#C86B3C]" />
-                  Chính sách trả trước
+                  <ShieldCheck size={12} className="text-primary" />
+                  {t.loan.prepaymentPolicy}
                 </label>
 
                 <select
@@ -600,22 +545,22 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
                   className={inputClass}
                 >
                   <option value={PrepaymentPolicy.NotAllowed}>
-                    Không cho trả trước
+                    {t.loan.noPrepayment}
                   </option>
                   <option value={PrepaymentPolicy.AllowWithoutRecalculation}>
-                    Cho trả trước, không tính lại lịch
+                    {t.loan.prepaymentAllowedScheduleNotRecalculated}
                   </option>
                   <option value={PrepaymentPolicy.AllowAndRecalculateSchedule}>
-                    Cho trả trước và tính lại lịch
+                    {t.loan.prepaymentAllowedScheduleRecalculated}
                   </option>
                 </select>
               </div>
             </div>
 
             <label
-              className={`flex items-center justify-between gap-3 rounded-2xl
-              bg-[#FFF4D8]/70 dark:bg-[#F4E7C5]/10
-              border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
+              className={`flex items-center justify-between gap-3 rounded-lg
+              bg-surface 
+              border border-line 
               p-4 ${
                 lockedScheduleFields
                   ? "opacity-60 cursor-not-allowed"
@@ -623,12 +568,12 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
               }`}
             >
               <div>
-                <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                  Tính lãi theo số ngày thực tế
+                <p className="text-sm font-semibold text-ink">
+                  {t.loan.calculateInterestByActualDays}
                 </p>
 
-                <p className="text-xs font-semibold text-[#6F8F72] dark:text-[#D6B56D] mt-1">
-                  Dùng cho các kỳ thanh toán có số ngày không đều.
+                <p className="text-sm font-medium text-muted mt-1">
+                  {t.loan.forPaymentPeriodsOfDifferentLengths}
                 </p>
               </div>
 
@@ -637,15 +582,15 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
                 checked={isInterestAccruedDaily}
                 disabled={lockedScheduleFields}
                 onChange={(e) => setIsInterestAccruedDaily(e.target.checked)}
-                className="h-5 w-5 accent-[#C86B3C]"
+                className="h-5 w-5 accent-primary"
               />
             </label>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-2">
                 <label className={labelClass}>
-                  <BadgePercent size={12} className="text-[#C86B3C]" />
-                  Thứ tự phân bổ
+                  <BadgePercent size={12} className="text-primary" />
+                  {t.loan.allocationOrder}
                 </label>
 
                 <select
@@ -661,25 +606,25 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
                   }
                   className={inputClass}
                 >
-                  <option value="">Tự động</option>
+                  <option value="">{t.loan.automatic}</option>
                   <option
                     value={
                       PaymentAllocationStrategy.FeePenaltyInterestPrincipal
                     }
                   >
-                    Phí → Phạt → Lãi → Gốc
+                    {t.loan.feePenaltyInterestPrincipal}
                   </option>
                   <option value={PaymentAllocationStrategy.InterestPrincipal}>
-                    Lãi → Gốc
+                    {t.loan.interestPrincipal}
                   </option>
                   <option value={PaymentAllocationStrategy.PrincipalInterest}>
-                    Gốc → Lãi
+                    {t.loan.principalInterest}
                   </option>
                 </select>
               </div>
 
               <div className="space-y-2">
-                <label className={labelClass}>Phí/phạt trả chậm %</label>
+                <label className={labelClass}>{t.loan.lateFee}</label>
 
                 <input
                   type="number"
@@ -692,7 +637,7 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
               </div>
 
               <div className="space-y-2">
-                <label className={labelClass}>Phí trả trước %</label>
+                <label className={labelClass}>{t.loan.prepaymentFee}</label>
 
                 <input
                   type="number"
@@ -706,15 +651,12 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
             </div>
 
             <div
-              className="relative overflow-hidden space-y-3 p-4
-              bg-[#FFF4D8]/70 dark:bg-[#F4E7C5]/10
-              border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-              rounded-2xl"
+              className="relative overflow-hidden space-y-3 p-4 bg-surface border border-line rounded-lg"
             >
               <div className="flex items-center justify-between gap-3">
                 <label className={labelClass}>
-                  <BellRing size={13} className="text-[#C86B3C]" />
-                  Nhắc hạn khoản vay
+                  <BellRing size={13} className="text-primary" />
+                  {t.loan.loanReminders}
                 </label>
 
                 <button
@@ -722,25 +664,25 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
                   onClick={() => setIsRecurringReminder(!isRecurringReminder)}
                   className={`relative w-12 h-7 rounded-full transition-all border ${
                     isRecurringReminder
-                      ? "bg-[#C86B3C] border-[#C86B3C]"
-                      : "bg-[#F4E7C5] border-[#D6B56D]/60 dark:bg-[#F4E7C5]/10 dark:border-[#F4E7C5]/10"
+                      ? "bg-primary border-primary"
+                      : "bg-subtle border-line  "
                   }`}
                 >
                   <span
-                    className={`absolute top-1 left-1 w-5 h-5 rounded-full transition-all shadow-md ${
+                    className={`absolute top-1 left-1 w-5 h-5 rounded-full transition-all  ${
                       isRecurringReminder
-                        ? "translate-x-5 bg-[#FFF4D8]"
-                        : "translate-x-0 bg-[#7A6F45] dark:bg-[#D6B56D]"
+                        ? "translate-x-5 bg-surface"
+                        : "translate-x-0 bg-primary "
                     }`}
                   />
                 </button>
               </div>
 
               {isRecurringReminder && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 animate-in slide-in-from-top-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="space-y-2">
-                    <label className="text-[9px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase tracking-wider">
-                      Nhắc trước
+                    <label className="text-sm font-medium text-muted">
+                      {t.loan.remindInAdvance}
                     </label>
 
                     <div className="relative">
@@ -752,15 +694,15 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
                         className={`${inputClass} pr-12`}
                       />
 
-                      <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] text-[#C86B3C] font-black uppercase">
-                        ngày
+                      <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs text-primary font-semibold">
+                        {t.common.days}
                       </span>
                     </div>
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-[9px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase tracking-wider">
-                      Chu kỳ nhắc
+                    <label className="text-sm font-medium text-muted">
+                      {t.loan.reminderFrequency}
                     </label>
 
                     <select
@@ -772,12 +714,12 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
                       }
                       className={inputClass}
                     >
-                      <option value={ReminderFrequency.Daily}>Hằng ngày</option>
+                      <option value={ReminderFrequency.Daily}>{t.common.daily}</option>
                       <option value={ReminderFrequency.Weekly}>
-                        Hằng tuần
+                        {t.common.weekly}
                       </option>
                       <option value={ReminderFrequency.Monthly}>
-                        Hằng tháng
+                        {t.common.monthly}
                       </option>
                     </select>
                   </div>
@@ -787,7 +729,7 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
 
             <div className="space-y-2">
               <label className={labelClass}>
-                <MessageSquare size={12} className="text-[#C86B3C]" />
+                <MessageSquare size={12} className="text-primary" />
                 {t.common.note}
               </label>
 
@@ -801,18 +743,12 @@ export default function EditLoanModal({ loan, onClose, onSuccess }: Props) {
             </div>
           </div>
 
-          <div className="relative z-10 p-5 border-t border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 bg-[#F4E7C5]/55 dark:bg-[#F4E7C5]/10 shrink-0">
+          <div className="relative z-10 p-5 border-t border-line bg-subtle shrink-0">
             <button
               type="button"
               onClick={handleSubmit}
               disabled={loading}
-              className="w-full py-4 rounded-2xl
-              bg-[#C86B3C] hover:bg-[#9F4D2E]
-              disabled:opacity-60 disabled:cursor-not-allowed
-              text-[#FFF4D8]
-              font-black text-xs uppercase tracking-widest
-              shadow-[0_18px_45px_rgba(200,107,60,0.22)]
-              transition-all active:scale-95"
+              className="w-full py-4 rounded-lg bg-primary hover:bg-primary-strong disabled:opacity-60 disabled:cursor-not-allowed text-on-primary font-semibold text-xs transition-all"
             >
               {loading ? t.common.loading : t.common.save}
             </button>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import ModalPortal from "../Base/ModalPortal";
 
 import { ChevronDown, DollarSign, LayoutGrid, Target, X } from "lucide-react";
 
@@ -9,6 +10,7 @@ import { useSettings } from "../../context/SettingsContext";
 
 import {
   formatInputByCurrency,
+  formatNumberForInput,
   parseInputToNumber,
 } from "../../utils/currencyFormatter";
 
@@ -137,15 +139,15 @@ export default function BudgetModal({
 
     setAmount(
       initialData?.amount
-        ? formatInputByCurrency(initialData.amount.toString(), nextCurrency)
+        ? formatNumberForInput(initialData.amount, nextCurrency)
         : "",
     );
 
     const nextChildAmounts: Record<number, string> = {};
 
     initialData?.childAllocations?.forEach((allocation) => {
-      nextChildAmounts[allocation.userCategoryId] = formatInputByCurrency(
-        allocation.amount.toString(),
+      nextChildAmounts[allocation.userCategoryId] = formatNumberForInput(
+        allocation.amount,
         nextCurrency,
       );
     });
@@ -228,7 +230,7 @@ export default function BudgetModal({
     }
 
     if (selectedChildren.length > 0 && childrenTotal > parentAmount) {
-      toast.error("Tổng ngân sách con không được vượt quá ngân sách cha.");
+      toast.error(t.budget.subcategoryBudgetsCannotAddUpTo);
 
       return;
     }
@@ -260,48 +262,34 @@ export default function BudgetModal({
   }
 
   return (
+    <ModalPortal onClose={handleClose}>
     <div className="absolute inset-0 z-[100] flex items-center justify-center overflow-hidden p-4">
       {/* Backdrop */}
       <button
         type="button"
-        aria-label="Đóng"
-        className="absolute inset-0 cursor-default bg-[#FFF4D8]/85 dark:bg-[#1F2E24]/75 backdrop-blur-md animate-in fade-in duration-300"
+        aria-label={t.common.close}
+        className="absolute inset-0 cursor-default bg-scrim duration-300"
         onClick={handleClose}
       />
 
       {/* Modal */}
       <div
-        className="relative flex max-h-[92%] w-full max-w-xl flex-col overflow-hidden
-        rounded-[2.5rem]
-        border border-[#D6B56D]/50
-        bg-[#FFF9E8]
-        shadow-[0_30px_90px_rgba(0,0,0,0.38)]
-        animate-in zoom-in-95 duration-200
-        dark:border-[#F4E7C5]/10
-        dark:bg-[#263B2B]"
+        className="relative flex max-h-[92%] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-overlay duration-200"
       >
-        <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
 
-        <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/16 blur-3xl" />
 
         {/* Header */}
         <div
-          className="relative z-10 flex items-center justify-between
-          border-b border-[#D6B56D]/35
-          bg-[#F4E7C5]/55 p-5
-          dark:border-[#F4E7C5]/10
-          dark:bg-[#F4E7C5]/10"
+          className="relative z-10 flex items-center justify-between border-b border-line bg-subtle p-5"
         >
           <div className="flex items-center gap-3">
             <div
-              className="rounded-2xl bg-[#C86B3C] p-2.5
-              text-[#FFF4D8]
-              shadow-[0_10px_24px_rgba(200,107,60,0.28)]"
+              className="rounded-lg bg-primary p-2.5 text-on-primary"
             >
               <Target size={20} />
             </div>
 
-            <h2 className="text-lg font-black uppercase tracking-tight text-[#263B2B] dark:text-[#F4E7C5]">
+            <h2 className="text-lg font-semibold tracking-tight text-ink">
               {initialData ? t.budget.editTitle : t.budget.addNew}
             </h2>
           </div>
@@ -310,17 +298,7 @@ export default function BudgetModal({
             type="button"
             onClick={handleClose}
             disabled={submitting}
-            className="flex h-10 w-10 items-center justify-center
-            rounded-2xl
-            bg-[#F4E7C5]/70
-            text-[#263B2B]
-            transition-all
-            hover:bg-[#C86B3C]
-            hover:text-[#FFF4D8]
-            active:scale-95
-            disabled:opacity-50
-            dark:bg-[#F4E7C5]/10
-            dark:text-[#F4E7C5]"
+            className="flex h-10 w-10 items-center justify-center rounded-lg bg-subtle text-ink transition-all hover:bg-subtle hover:text-ink disabled:opacity-50"
           >
             <X size={20} />
           </button>
@@ -331,7 +309,7 @@ export default function BudgetModal({
           {/* Category */}
           <Field
             label={t.common.categories}
-            icon={<LayoutGrid size={14} className="text-[#C86B3C]" />}
+            icon={<LayoutGrid size={14} className="text-primary" />}
           >
             <select
               value={userCategoryId}
@@ -358,7 +336,7 @@ export default function BudgetModal({
           {/* Amount */}
           <Field
             label={t.common.amount}
-            icon={<DollarSign size={14} className="text-[#C86B3C]" />}
+            icon={<DollarSign size={14} className="text-primary" />}
           >
             <div className="flex items-center gap-2">
               <input
@@ -369,10 +347,10 @@ export default function BudgetModal({
                 placeholder="0"
                 inputMode="decimal"
                 disabled={submitting}
-                className={`${inputClass} text-right text-lg font-black`}
+                className={`${inputClass} text-right text-lg font-semibold`}
               />
 
-              <span className="shrink-0 text-xs font-black uppercase text-[#7A6F45] dark:text-[#D6B56D]">
+              <span className="shrink-0 text-sm font-medium text-muted">
                 {currency}
               </span>
             </div>
@@ -381,11 +359,7 @@ export default function BudgetModal({
           {/* Child allocation */}
           {selectedChildren.length > 0 && (
             <section
-              className="overflow-hidden rounded-[2rem]
-              border border-[#D6B56D]/35
-              bg-[#F4E7C5]/25
-              dark:border-[#F4E7C5]/10
-              dark:bg-[#F4E7C5]/5"
+              className="overflow-hidden rounded-xl border border-line bg-subtle"
             >
               <button
                 type="button"
@@ -393,36 +367,32 @@ export default function BudgetModal({
                 className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left"
               >
                 <div>
-                  <p className="text-xs font-black uppercase tracking-wider text-[#263B2B] dark:text-[#F4E7C5]">
-                    Phân bổ cho danh mục con
+                  <p className="text-sm font-medium text-ink">
+                    {t.budget.splitBetweenSubcategories}
                   </p>
 
-                  <p className="mt-1 text-[10px] font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/50">
-                    Không bắt buộc nhập tất cả danh mục con.
+                  <p className="mt-1 text-sm font-medium text-muted">
+                    {t.budget.youDoNotHaveToFill}
                   </p>
                 </div>
 
                 <ChevronDown
                   size={17}
-                  className={`shrink-0 text-[#6F8F72] transition-transform ${
+                  className={`shrink-0 text-muted transition-transform ${
                     showChildAllocations ? "rotate-180" : ""
                   }`}
                 />
               </button>
 
               {showChildAllocations && (
-                <div className="space-y-2 border-t border-[#D6B56D]/25 p-4 dark:border-[#F4E7C5]/10">
+                <div className="space-y-2 border-t border-line p-4">
                   {selectedChildren.map((child) => (
                     <div
                       key={child.id}
-                      className="flex items-center gap-3 rounded-2xl
-                        border border-[#D6B56D]/25
-                        bg-[#FFF9E8]/75 p-3
-                        dark:border-[#F4E7C5]/10
-                        dark:bg-[#263B2B]/45"
+                      className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-[#263B2B] dark:text-[#F4E7C5]">
+                        <p className="truncate text-sm font-medium text-ink">
                           {child.name}
                         </p>
                       </div>
@@ -439,17 +409,10 @@ export default function BudgetModal({
                           placeholder="0"
                           inputMode="decimal"
                           disabled={submitting}
-                          className="w-full rounded-xl border border-[#D6B56D]/35
-                            bg-[#FFF9E8] px-3 py-2.5
-                            text-right text-sm font-black
-                            text-[#263B2B] outline-none
-                            focus:ring-2 focus:ring-[#C86B3C]/25
-                            dark:border-[#F4E7C5]/10
-                            dark:bg-[#263B2B]/60
-                            dark:text-[#F4E7C5]"
+                          className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-right text-sm font-semibold text-ink outline-none focus:ring-2 focus:ring-primary/30"
                         />
 
-                        <span className="text-[9px] font-black uppercase text-[#7A6F45]">
+                        <span className="text-sm font-medium text-muted">
                           {currency}
                         </span>
                       </div>
@@ -457,14 +420,14 @@ export default function BudgetModal({
                   ))}
 
                   {childAllocations.length > 0 && (
-                    <div className="flex items-center justify-between px-2 pt-2 text-[10px] font-bold">
-                      <span className="text-[#7A6F45] dark:text-[#F4E7C5]/50">
-                        Còn lại chưa phân bổ
+                    <div className="flex items-center justify-between px-2 pt-2 text-sm font-medium">
+                      <span className="text-muted">
+                        {t.budget.notAllocatedYet}
                       </span>
 
-                      <span className="text-[#6F8F72] dark:text-[#D6B56D]">
-                        {formatInputByCurrency(
-                          remainingAmount.toString(),
+                      <span className="text-muted">
+                        {formatNumberForInput(
+                          remainingAmount,
                           currency,
                         )}{" "}
                         {currency}
@@ -480,19 +443,10 @@ export default function BudgetModal({
             type="button"
             onClick={() => void handleSave()}
             disabled={submitting}
-            className="w-full rounded-2xl
-            bg-[#C86B3C] py-4
-            text-xs font-black uppercase
-            tracking-widest text-[#FFF4D8]
-            shadow-[0_18px_45px_rgba(200,107,60,0.24)]
-            transition-all
-            hover:bg-[#9F4D2E]
-            active:scale-95
-            disabled:cursor-not-allowed
-            disabled:opacity-60"
+            className="w-full rounded-lg bg-primary py-4 text-sm font-medium text-on-primary transition-all hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting
-              ? "Đang lưu..."
+              ? t.quick.saving
               : initialData
                 ? t.common.save
                 : t.common.add}
@@ -500,6 +454,7 @@ export default function BudgetModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }
 
@@ -514,7 +469,7 @@ function Field({
 }) {
   return (
     <label className="block space-y-2">
-      <span className="ml-1 flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-[#6F8F72] dark:text-[#D6B56D]">
+      <span className="ml-1 flex items-center gap-2 text-sm font-medium text-muted">
         {icon}
         {label}
       </span>
@@ -525,18 +480,18 @@ function Field({
 }
 
 const inputClass = `
-  w-full rounded-2xl
-  border border-[#D6B56D]/45
-  bg-[#FFF9E8]
+  w-full rounded-lg
+  border border-line
+  bg-surface
   p-4
-  text-sm font-bold
-  text-[#263B2B]
+  text-sm font-medium
+  text-ink
   outline-none
   transition-all
-  focus:ring-2 focus:ring-[#C86B3C]/30
+  focus:ring-2 focus:ring-primary/30
   disabled:cursor-not-allowed
   disabled:opacity-60
-  dark:border-[#F4E7C5]/10
-  dark:bg-[#263B2B]/80
-  dark:text-[#F4E7C5]
+  
+  
+  
 `;

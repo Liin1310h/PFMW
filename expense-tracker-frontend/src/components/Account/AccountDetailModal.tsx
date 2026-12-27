@@ -1,13 +1,16 @@
+import { useTranslation } from "../../hook/useTranslation";
+import { getT } from "../../utils/i18n";
 import {
   X,
   Landmark,
   Banknote,
-  ArrowDownLeft,
-  ArrowUpRight,
   Loader2,
 } from "lucide-react";
+import ModalPortal from "../Base/ModalPortal";
 import { TransactionType } from "../../types/enum";
-import { formatMoney } from "../../utils/formatMoney";
+import SummaryStrip from "../Base/SummaryStrip";
+import { amountSign, formatMoney } from "../../utils/formatMoney";
+import { formatDay } from "../../utils/formatDate";
 
 interface AccountTransaction {
   id: number;
@@ -46,49 +49,43 @@ export default function AccountDetailModal({
   account,
   loading = false,
 }: Props) {
+  const { t } = useTranslation();
   if (!isOpen) return null;
 
   const monthTransactions = account?.transactionsThisMonth ?? [];
   const isBank = account?.type === "Bank";
 
   return (
+    <ModalPortal onClose={onClose}>
     <div className="absolute inset-0 z-[100] h-full flex items-center justify-center">
       <div
-        className="absolute inset-0 bg-[#FFF4D8] dark:bg-[#1F2E24] backdrop-blur-md h-full"
+        className="absolute inset-0 bg-scrim h-full"
         onClick={onClose}
       />
 
       <div
-        className="relative w-full max-w-3xl max-h-[calc(100%-1.5rem)] overflow-auto
-        rounded-[2rem] bg-[#FFF9E8] dark:bg-[#263B2B]
-        border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-        shadow-[0_30px_90px_rgba(0,0,0,0.38)]"
+        className="relative w-full max-w-3xl max-h-[calc(100%-1.5rem)] overflow-auto rounded-xl bg-surface border border-line shadow-overlay"
       >
         <button
           type="button"
           onClick={onClose}
-          className="absolute right-4 top-4 z-20 h-10 w-10 rounded-2xl
-          bg-[#F4E7C5]/70 text-[#263B2B]
-          hover:bg-[#C86B3C] hover:text-[#FFF4D8]
-          dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]
-          flex items-center justify-center"
+          className="absolute right-4 top-4 z-20 h-10 w-10 rounded-lg bg-subtle text-ink hover:bg-subtle hover:text-ink flex items-center justify-center"
         >
           <X size={18} />
         </button>
 
         {loading || !account ? (
-          <div className="min-h-[420px] flex flex-col items-center justify-center gap-3 text-[#6F8F72] dark:text-[#D6B56D]">
+          <div className="min-h-[420px] flex flex-col items-center justify-center gap-3 text-muted">
             <Loader2 size={32} className="animate-spin" />
-            <p className="text-xs font-black uppercase tracking-widest">
-              Đang tải chi tiết tài khoản
+            <p className="text-sm font-medium">
+              {t.account.loadingAccountDetails}
             </p>
           </div>
         ) : (
           <div className="p-6 overflow-y-auto max-h-[90vh] custom-scrollbar">
             <div className="flex items-center gap-4">
               <div
-                className="w-16 h-16 rounded-3xl flex items-center justify-center
-                bg-[#F4E7C5]/80 dark:bg-[#F4E7C5]/10"
+                className="w-16 h-16 rounded-xl flex items-center justify-center bg-subtle"
               >
                 {isBank ? (
                   account.logo ? (
@@ -98,55 +95,59 @@ export default function AccountDetailModal({
                       className="w-10 h-10 object-contain"
                     />
                   ) : (
-                    <Landmark size={30} className="text-[#5F8A8B]" />
+                    <Landmark size={30} className="text-muted" />
                   )
                 ) : (
-                  <Banknote size={30} className="text-[#6F8F72]" />
+                  <Banknote size={30} className="text-muted" />
                 )}
               </div>
 
               <div>
-                <h2 className="text-xl font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                <h2 className="text-xl font-semibold text-ink">
                   {account.name}
                 </h2>
-                <p className="text-xs font-bold text-[#6F8F72] dark:text-[#D6B56D]">
-                  {account.type} • {account.currency}
+                <p className="text-sm font-medium text-muted">
+                  {isBank ? t.account.bankAccount : t.account.cash}, {account.currency}
                 </p>
               </div>
             </div>
 
-            <div className="mt-5 rounded-3xl bg-[#263B2B] dark:bg-[#F4E7C5] p-5">
-              <p className="text-[10px] font-black uppercase text-[#D6B56D] dark:text-[#9F4D2E]">
-                Số dư hiện tại
-              </p>
-              <p className="mt-2 text-3xl font-black text-[#F4E7C5] dark:text-[#263B2B]">
-                {formatMoney(account.balance ?? 0, account.currency)}
-              </p>
+            <p className="mt-5 text-sm text-muted">{t.dashboard.currentBalance}</p>
+            <p className="text-3xl font-semibold tracking-tight">
+              {formatMoney(account.balance ?? 0, account.currency)}
+            </p>
+
+            <div className="mt-4">
+              <SummaryStrip
+                items={[
+                  {
+                    label: t.account.moneyInThisMonth,
+                    value: formatMoney(
+                      account.totalInThisMonth,
+                      account.currency,
+                    ),
+                  },
+                  {
+                    label: t.account.moneyOutThisMonth,
+                    value: formatMoney(
+                      account.totalOutThisMonth,
+                      account.currency,
+                    ),
+                  },
+                  {
+                    label: t.common.transactions2,
+                    value: account.transactionCountThisMonth,
+                  },
+                ]}
+              />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
-              <StatBox
-                label="Giao dịch tháng này"
-                value={account.transactionCountThisMonth.toString()}
-              />
-              <StatBox
-                label="Tiền vào"
-                value={formatMoney(account.totalInThisMonth, account.currency)}
-                positive
-              />
-              <StatBox
-                label="Tiền ra"
-                value={formatMoney(account.totalOutThisMonth, account.currency)}
-                danger
-              />
-            </div>
-
-            <div className="mt-6">
-              <h3 className="text-xs font-black uppercase tracking-widest text-[#6F8F72] dark:text-[#D6B56D] mb-3">
-                Giao dịch trong tháng này
+            <div className="mt-5">
+              <h3 className="text-base font-semibold">
+                {t.account.transactionsThisMonth}
               </h3>
 
-              <div className="space-y-2">
+              <div className="divide-y divide-line">
                 {monthTransactions.length > 0 ? (
                   monthTransactions.map((t) => {
                     const isIn =
@@ -156,50 +157,33 @@ export default function AccountDetailModal({
                     return (
                       <div
                         key={t.id}
-                        className="flex items-center justify-between gap-3 rounded-2xl
-                        bg-[#F4E7C5]/60 dark:bg-[#F4E7C5]/10 p-3"
+                        className="flex items-center justify-between gap-3 py-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
-                              isIn
-                                ? "bg-[#6F8F72]/15 text-[#6F8F72]"
-                                : "bg-[#C86B3C]/15 text-[#C86B3C]"
-                            }`}
-                          >
-                            {isIn ? (
-                              <ArrowDownLeft size={18} />
-                            ) : (
-                              <ArrowUpRight size={18} />
-                            )}
-                          </div>
-
                           <div className="min-w-0">
-                            <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5] truncate">
-                              {t.note || t.categoryName || "Không có ghi chú"}
+                            <p className="text-sm font-semibold text-ink truncate">
+                              {t.note || t.categoryName || getT().account.noNote}
                             </p>
-                            <p className="text-[10px] font-bold text-[#7A6F45] dark:text-[#D6B56D]">
-                              {new Date(t.transactionDate).toLocaleDateString(
-                                "vi-VN",
-                              )}
+                            <p className="text-sm font-medium text-muted">
+                              {formatDay(t.transactionDate)}
                             </p>
                           </div>
                         </div>
 
                         <p
-                          className={`text-sm font-black whitespace-nowrap ${
-                            isIn ? "text-[#6F8F72]" : "text-[#C86B3C]"
+                          className={`text-sm font-semibold whitespace-nowrap ${
+                            isIn ? "text-primary" : "text-ink"
                           }`}
                         >
-                          {isIn ? "+" : "-"}
+                          {amountSign(t.type)}
                           {formatMoney(t.amount, t.currency)}
                         </p>
                       </div>
                     );
                   })
                 ) : (
-                  <p className="text-center text-sm font-bold text-[#7A6F45] dark:text-[#D6B56D] py-6">
-                    Chưa có giao dịch trong tháng này.
+                  <p className="text-center text-sm font-medium text-muted py-6">
+                    {t.account.noTransactionsThisMonth}
                   </p>
                 )}
               </div>
@@ -208,36 +192,6 @@ export default function AccountDetailModal({
         )}
       </div>
     </div>
-  );
-}
-
-function StatBox({
-  label,
-  value,
-  positive,
-  danger,
-}: {
-  label: string;
-  value: string;
-  positive?: boolean;
-  danger?: boolean;
-}) {
-  return (
-    <div className="rounded-2xl bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10 p-4">
-      <p className="text-[9px] font-black uppercase text-[#7A6F45] dark:text-[#D6B56D]">
-        {label}
-      </p>
-      <p
-        className={`mt-2 text-sm font-black ${
-          positive
-            ? "text-[#6F8F72]"
-            : danger
-              ? "text-[#C86B3C]"
-              : "text-[#263B2B] dark:text-[#F4E7C5]"
-        }`}
-      >
-        {value}
-      </p>
-    </div>
+    </ModalPortal>
   );
 }

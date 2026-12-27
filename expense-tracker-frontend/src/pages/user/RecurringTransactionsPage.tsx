@@ -1,8 +1,8 @@
+import { recurrenceOptions } from "../../components/Transaction/recurrenceOptions";
+import { useTranslation } from "../../hook/useTranslation";
+import { fillText, getT } from "../../utils/i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Bell,
-  BellOff,
-  CalendarClock,
   Edit2,
   Eye,
   EyeOff,
@@ -11,8 +11,9 @@ import {
   Plus,
   Repeat2,
   Trash2,
-  WalletCards,
 } from "lucide-react";
+import IconButton from "../../components/Base/IconButton";
+import SummaryStrip from "../../components/Base/SummaryStrip";
 import toast from "react-hot-toast";
 
 import Layout from "../Layout";
@@ -41,8 +42,11 @@ import type { Category } from "../../types/category";
 import type { Account } from "../../types/account";
 
 import { getErrorMessage } from "../../utils/getErrorMessage";
+import { formatDay } from "../../utils/formatDate";
+import { formatMoney } from "../../utils/formatMoney";
 
 export default function RecurringTransactionsPage() {
+  const { t } = useTranslation();
   const [items, setItems] = useState<RecurringTransaction[]>([]);
 
   const [search, setSearch] = useState("");
@@ -81,7 +85,7 @@ export default function RecurringTransactionsPage() {
 
       setItems([]);
 
-      toast.error(getErrorMessage(error, "Không thể tải khoản chi định kỳ."));
+      toast.error(getErrorMessage(error, getT().recurring.couldNotLoadTheRecurringPayments));
     } finally {
       setLoading(false);
     }
@@ -108,7 +112,7 @@ export default function RecurringTransactionsPage() {
       setAccounts([]);
 
       toast.error(
-        getErrorMessage(error, "Không thể tải danh mục hoặc tài khoản."),
+        getErrorMessage(error, getT().common.couldNotLoadCategoriesOrAccounts),
       );
     } finally {
       setMetaLoading(false);
@@ -186,11 +190,11 @@ export default function RecurringTransactionsPage() {
     if (id) {
       await updateRecurringTransaction(id, data);
 
-      toast.success("Cập nhật khoản chi định kỳ thành công.");
+      toast.success(t.recurring.recurringPaymentUpdated);
     } else {
       await createRecurringTransaction(data);
 
-      toast.success("Tạo khoản chi định kỳ thành công.");
+      toast.success(t.recurring.recurringPaymentCreated);
     }
 
     await loadData();
@@ -204,15 +208,15 @@ export default function RecurringTransactionsPage() {
 
       toast.success(
         item.isActive
-          ? "Đã tạm dừng khoản chi định kỳ."
-          : "Đã kích hoạt khoản chi định kỳ.",
+          ? t.recurring.recurringPaymentPaused
+          : t.recurring.recurringPaymentActivated,
       );
 
       await loadData();
     } catch (error) {
       console.error("Change recurring active error:", error);
 
-      toast.error(getErrorMessage(error, "Không thể thay đổi trạng thái."));
+      toast.error(getErrorMessage(error, t.recurring.couldNotChangeTheStatus));
     } finally {
       setChangingActiveId(null);
     }
@@ -228,14 +232,14 @@ export default function RecurringTransactionsPage() {
     try {
       await deleteRecurringTransaction(deleteTarget.id);
 
-      toast.success("Đã xóa khoản chi định kỳ.");
+      toast.success(t.recurring.recurringPaymentDeleted);
 
       setDeleteTarget(null);
       await loadData();
     } catch (error) {
       console.error("Delete recurring transaction error:", error);
 
-      toast.error(getErrorMessage(error, "Không thể xóa khoản chi định kỳ."));
+      toast.error(getErrorMessage(error, t.recurring.couldNotDeleteTheRecurringPayment));
     } finally {
       setDeleting(false);
     }
@@ -245,31 +249,19 @@ export default function RecurringTransactionsPage() {
     <Layout>
       <div className="relative h-full w-full overflow-y-auto overflow-x-hidden pb-3 pr-1 scroll-smooth">
         <div className="space-y-5">
-          <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <SummaryCard
-              icon={<Repeat2 size={18} />}
-              label="Đang hoạt động"
-              value={summary.active}
-            />
-
-            <SummaryCard
-              icon={<Bell size={18} />}
-              label="Đang bật nhắc"
-              value={summary.reminders}
-            />
-
-            <SummaryCard
-              icon={<CalendarClock size={18} />}
-              label="Đến hạn trong 7 ngày"
-              value={summary.dueSoon}
-            />
-          </section>
+          <SummaryStrip
+            items={[
+              { label: t.common.active, value: summary.active },
+              { label: t.recurring.remindersOn, value: summary.reminders },
+              { label: t.recurring.dueWithin7Days, value: summary.dueSoon },
+            ]}
+          />
 
           <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <SearchInput
               value={search}
               onChange={setSearch}
-              placeholder="Tìm theo tên, tài khoản hoặc danh mục"
+              placeholder={t.recurring.searchByNameAccountOrCategory}
               className="w-full max-w-md"
             />
             <div className="flex gap-2">
@@ -277,35 +269,26 @@ export default function RecurringTransactionsPage() {
                 type="button"
                 onClick={() => setIncludeInactive((current) => !current)}
                 aria-pressed={includeInactive}
-                className={`inline-flex items-center justify-center gap-2 rounded-2xl
-                border px-4 py-3 text-[10px] font-black uppercase tracking-wide
-                transition-all active:scale-95 ${
-                  includeInactive
-                    ? "border-[#D6B56D] bg-[#D6B56D] text-[#263B2B]"
-                    : "border-[#D6B56D]/35 bg-[#F4E7C5]/70 text-[#6F8F72] dark:border-[#F4E7C5]/10 dark:bg-[#F4E7C5]/10 dark:text-[#D6B56D]"
-                }`}
+                className="btn-secondary flex-1 whitespace-nowrap"
               >
                 {includeInactive ? <EyeOff size={16} /> : <Eye size={16} />}
 
-                {includeInactive ? "Ẩn khoản đã dừng" : "Hiện khoản đã dừng"}
+                {includeInactive ? t.recurring.hidePaused : t.recurring.showPaused}
               </button>
               <button
                 type="button"
                 onClick={openCreateModal}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl
-                bg-[#C86B3C] px-5 py-3 text-xs font-black uppercase
-                text-[#FFF4D8] shadow-[0_14px_32px_rgba(200,107,60,0.24)]
-                transition-all hover:bg-[#9F4D2E] active:scale-95"
+                className="btn-primary whitespace-nowrap"
               >
                 <Plus size={17} strokeWidth={3} />
-                Thêm khoản định kỳ
+                {t.recurring.addPayment}
               </button>
             </div>
           </section>
 
           {loading ? (
-            <div className="py-20 text-center text-xs font-black uppercase text-[#6F8F72] animate-pulse dark:text-[#D6B56D]">
-              Đang tải...
+            <div className="py-20 text-center text-sm font-medium text-muted animate-pulse">
+              {t.common.loading}
             </div>
           ) : filteredItems.length === 0 ? (
             <EmptyState onCreate={openCreateModal} />
@@ -344,14 +327,14 @@ export default function RecurringTransactionsPage() {
             }
           }}
           onConfirm={confirmDelete}
-          title="Xóa khoản chi định kỳ"
+          title={t.recurring.deleteRecurringPayment}
           description={
             deleteTarget
-              ? `Bạn có chắc muốn xóa vĩnh viễn khoản "${deleteTarget.name}" không?`
+              ? fillText(t.recurring.permanentlyDelete, deleteTarget.name)
               : ""
           }
-          confirmText={deleting ? "Đang xóa..." : "Xóa"}
-          cancelText="Hủy"
+          confirmText={deleting ? t.common.deleting : t.common.delete2}
+          cancelText={t.common.cancel2}
           variant="danger"
         />
       </div>
@@ -372,276 +355,118 @@ function RecurringCard({
   onToggleActive: (item: RecurringTransaction) => void | Promise<void>;
   onDelete: (item: RecurringTransaction) => void;
 }) {
+  const { t } = useTranslation();
   const dueState = getDueState(item.nextOccurrenceDate);
 
   return (
-    <article
-      className={`relative overflow-hidden rounded-[2rem] border
-      p-5 shadow-[0_14px_35px_rgba(38,59,43,0.06)]
-      dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]/70 ${
-        item.isActive
-          ? "border-[#D6B56D]/40 bg-[#FFF9E8]/90"
-          : "border-[#BFA66A]/25 bg-[#E8E2D1]/55 opacity-70"
-      }`}
-    >
-      <div className="pointer-events-none absolute -right-14 -top-16 h-40 w-40 rounded-full bg-[#D6B56D]/14 blur-3xl" />
-
-      <div className="relative z-10 flex items-start justify-between gap-4">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#C86B3C]/12 text-[#C86B3C]">
-            <Repeat2 size={21} />
-          </div>
-
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="truncate text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                {item.name}
-              </h2>
-
-              <StatusBadge active={item.isActive} />
-
-              <ReminderBadge enabled={item.isReminderEnabled} />
-            </div>
-
-            <p className="mt-1 text-xl font-black text-[#C86B3C]">
-              {formatMoney(item.amount, item.currency)}
-            </p>
-          </div>
+    <article className={`panel p-4 sm:p-5 ${item.isActive ? "" : "opacity-70"}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="truncate text-base font-semibold">{item.name}</h2>
+          <p className="mt-0.5 text-xl font-semibold">
+            {formatMoney(item.amount, item.currency)}
+          </p>
         </div>
 
-        <div className="flex shrink-0 gap-1.5">
-          <button
-            type="button"
-            onClick={() => onEdit(item)}
-            className="rounded-xl p-2 text-[#5F8A8B] transition-all
-            hover:bg-[#5F8A8B] hover:text-[#FFF4D8]"
-            title="Chỉnh sửa"
-          >
-            <Edit2 size={15} />
-          </button>
-
-          <button
-            type="button"
+        <div className="-mr-2 -mt-1 flex shrink-0">
+          <IconButton label={t.common.edit2} onClick={() => onEdit(item)}>
+            <Edit2 />
+          </IconButton>
+          <IconButton
+            label={item.isActive ? t.recurring.pause : t.recurring.activate}
             onClick={() => void onToggleActive(item)}
             disabled={changingActive}
-            className={`rounded-xl p-2 transition-all disabled:opacity-50 ${
-              item.isActive
-                ? "text-[#9F7A2F] hover:bg-[#D6B56D] hover:text-[#263B2B]"
-                : "text-[#6F8F72] hover:bg-[#6F8F72] hover:text-[#FFF4D8]"
-            }`}
-            title={item.isActive ? "Tạm dừng" : "Kích hoạt"}
           >
-            {item.isActive ? (
-              <PauseCircle size={15} />
-            ) : (
-              <PlayCircle size={15} />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onDelete(item)}
-            className="rounded-xl p-2 text-[#C86B3C] transition-all
-            hover:bg-[#C86B3C] hover:text-[#FFF4D8]"
-            title="Xóa"
-          >
-            <Trash2 size={15} />
-          </button>
+            {item.isActive ? <PauseCircle /> : <PlayCircle />}
+          </IconButton>
+          <IconButton label={t.common.delete2} danger onClick={() => onDelete(item)}>
+            <Trash2 />
+          </IconButton>
         </div>
       </div>
 
-      <div className="relative z-10 mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <InfoBox
-          icon={<CalendarClock size={15} />}
-          label="Lần tiếp theo"
-          value={formatDate(item.nextOccurrenceDate)}
-          subValue={dueState.label}
-          accent={dueState.accent}
-        />
+      <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 border-t border-line pt-3 text-sm">
+        <dt className="text-muted">{t.recurring.nextTime}</dt>
+        <dd className="text-right">
+          {item.isActive ? (
+            <>
+              {formatDate(item.nextOccurrenceDate)}{" "}
+              <span
+                className={
+                  dueState.overdue ? "font-medium text-danger" : "text-muted"
+                }
+              >
+                ({dueState.label})
+              </span>
+            </>
+          ) : (
+            t.recurring.paused
+          )}
+        </dd>
+        <dt className="text-muted">{t.recurring.repeats2}</dt>
+        <dd className="text-right">
+          {getFrequencyLabel(item.frequency, item.interval)}
+          {item.isReminderEnabled ? t.recurring.remindersOn2 : t.recurring.noReminders}
+        </dd>
+        <dt className="text-muted">{t.quick.account}</dt>
+        <dd className="truncate text-right">{item.accountName}</dd>
+        <dt className="text-muted">{t.quick.category}</dt>
+        <dd className="truncate text-right">{item.categoryName}</dd>
+      </dl>
 
-        <InfoBox
-          icon={<Repeat2 size={15} />}
-          label="Chu kỳ"
-          value={getFrequencyLabel(item.frequency, item.interval)}
-        />
-
-        <InfoBox
-          icon={<WalletCards size={15} />}
-          label="Tài khoản"
-          value={item.accountName}
-        />
-
-        <InfoBox
-          icon={<Repeat2 size={15} />}
-          label="Danh mục"
-          value={item.categoryName}
-        />
-      </div>
-
-      {item.note && (
-        <p className="relative z-10 mt-4 rounded-2xl bg-[#F4E7C5]/45 px-4 py-3 text-xs font-semibold leading-relaxed text-[#7A6F45] dark:bg-[#F4E7C5]/5 dark:text-[#F4E7C5]/55">
-          {item.note}
-        </p>
-      )}
+      {item.note && <p className="mt-3 text-sm text-muted">{item.note}</p>}
     </article>
   );
 }
 
-function SummaryCard({
-  icon,
-  label,
-  value,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-}) {
-  return (
-    <div
-      className="rounded-[1.5rem] border border-[#D6B56D]/35
-      bg-[#FFF9E8]/85 p-4
-      dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]/65"
-    >
-      <div className="flex items-center gap-2 text-[#6F8F72] dark:text-[#D6B56D]">
-        {icon}
-
-        <p className="text-[10px] font-black uppercase tracking-wider">
-          {label}
-        </p>
-      </div>
-
-      <p className="mt-2 text-2xl font-black text-[#263B2B] dark:text-[#F4E7C5]">
-        {value}
-      </p>
-    </div>
-  );
-}
-
-function InfoBox({
-  icon,
-  label,
-  value,
-  subValue,
-  accent = false,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  subValue?: string;
-  accent?: boolean;
-}) {
-  return (
-    <div className="rounded-2xl border border-[#D6B56D]/25 bg-[#F4E7C5]/45 p-3 dark:border-[#F4E7C5]/10 dark:bg-[#F4E7C5]/5">
-      <div className="flex items-center gap-2 text-[#6F8F72] dark:text-[#D6B56D]">
-        {icon}
-
-        <p className="text-[9px] font-black uppercase tracking-wider">
-          {label}
-        </p>
-      </div>
-
-      <p className="mt-1 truncate text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
-        {value}
-      </p>
-
-      {subValue && (
-        <p
-          className={`mt-1 text-[10px] font-bold ${
-            accent ? "text-[#C86B3C]" : "text-[#7A6F45] dark:text-[#F4E7C5]/45"
-          }`}
-        >
-          {subValue}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function StatusBadge({ active }: { active: boolean }) {
-  return (
-    <span
-      className={`rounded-full px-2 py-1 text-[8px] font-black uppercase ${
-        active
-          ? "bg-[#6F8F72]/14 text-[#6F8F72]"
-          : "bg-[#BFA66A]/18 text-[#8B7645]"
-      }`}
-    >
-      {active ? "Hoạt động" : "Đã dừng"}
-    </span>
-  );
-}
-
-function ReminderBadge({ enabled }: { enabled: boolean }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[8px] font-black uppercase ${
-        enabled
-          ? "bg-[#5F8A8B]/14 text-[#5F8A8B]"
-          : "bg-[#BFA66A]/15 text-[#8B7645]"
-      }`}
-    >
-      {enabled ? <Bell size={10} /> : <BellOff size={10} />}
-
-      {enabled ? "Có nhắc" : "Không nhắc"}
-    </span>
-  );
-}
-
 function EmptyState({ onCreate }: { onCreate: () => void }) {
+  const { t } = useTranslation();
   return (
-    <div className="flex flex-col items-center justify-center rounded-[2rem] border border-[#D6B56D]/35 bg-[#FFF9E8]/80 px-5 py-16 text-center dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]/60">
-      <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#F4E7C5]/70 text-[#6F8F72] dark:bg-[#F4E7C5]/10 dark:text-[#D6B56D]">
+    <div className="flex flex-col items-center justify-center rounded-xl border border-line bg-surface px-5 py-16 text-center">
+      <div className="flex h-20 w-20 items-center justify-center rounded-full bg-subtle text-muted">
         <Repeat2 size={36} />
       </div>
 
-      <h2 className="mt-4 text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
-        Chưa có khoản chi định kỳ
+      <h2 className="mt-4 text-base font-semibold text-ink">
+        {t.recurring.noRecurringPaymentsYet}
       </h2>
 
-      <p className="mt-1 max-w-md text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/50">
-        Thêm các khoản như tiền nhà, Internet, điện nước hoặc dịch vụ đăng ký để
-        hệ thống theo dõi và nhắc đúng ngày.
+      <p className="mt-1 max-w-md text-sm font-medium text-muted">
+        {t.recurring.addPaymentsSuchAsRentInternet}
       </p>
 
       <button
         type="button"
         onClick={onCreate}
-        className="mt-5 rounded-2xl bg-[#C86B3C] px-6 py-3 text-xs font-black uppercase text-[#FFF4D8]"
+        className="mt-5 rounded-lg bg-primary px-6 py-3 text-sm font-medium text-on-primary"
       >
-        Thêm khoản đầu tiên
+        {t.recurring.addTheFirstPayment}
       </button>
     </div>
   );
 }
 
 function getFrequencyLabel(frequency: number, interval: number): string {
-  const prefix = interval === 1 ? "Mỗi" : `Mỗi ${interval}`;
+  if (interval === 1) {
+    const option = recurrenceOptions.find((item) => item.value === frequency);
+    if (option) return option.label;
+  }
+
+  const prefix = fillText(getT().recurring.every2, interval);
 
   switch (frequency) {
     case RecurringFrequency.Daily:
-      return `${prefix} ngày`;
+      return fillText(getT().recurring.days, prefix);
 
     case RecurringFrequency.Weekly:
-      return `${prefix} tuần`;
+      return fillText(getT().recurring.weeks2, prefix);
 
     case RecurringFrequency.Yearly:
-      return `${prefix} năm`;
+      return fillText(getT().recurring.years, prefix);
 
     case RecurringFrequency.Monthly:
     default:
-      return `${prefix} tháng`;
-  }
-}
-
-function formatMoney(value: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat("vi-VN", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format(Number(value || 0));
-  } catch {
-    return `${Number(value || 0).toLocaleString("vi-VN")} ${currency}`;
+      return fillText(getT().recurring.months, prefix);
   }
 }
 
@@ -652,7 +477,7 @@ function formatDate(value: string): string {
     return value;
   }
 
-  return date.toLocaleDateString("vi-VN");
+  return formatDay(date);
 }
 
 function getDaysFromToday(value: string): number {
@@ -668,42 +493,15 @@ function getDaysFromToday(value: string): number {
   return Math.round((target.getTime() - today.getTime()) / 86_400_000);
 }
 
-function getDueState(value: string): {
-  label: string;
-  accent: boolean;
-} {
+function getDueState(value: string): { label: string; overdue: boolean } {
   const days = getDaysFromToday(value);
 
-  if (!Number.isFinite(days)) {
-    return {
-      label: "",
-      accent: false,
-    };
-  }
-
+  if (!Number.isFinite(days)) return { label: "", overdue: false };
   if (days < 0) {
-    return {
-      label: `Quá hạn ${Math.abs(days)} ngày`,
-      accent: true,
-    };
+    return { label: fillText(getT().recurring.daysOverdue, Math.abs(days)), overdue: true };
   }
+  if (days === 0) return { label: getT().recurring.today, overdue: false };
+  if (days === 1) return { label: getT().recurring.tomorrow, overdue: false };
 
-  if (days === 0) {
-    return {
-      label: "Đến hạn hôm nay",
-      accent: true,
-    };
-  }
-
-  if (days === 1) {
-    return {
-      label: "Đến hạn ngày mai",
-      accent: true,
-    };
-  }
-
-  return {
-    label: `Còn ${days} ngày`,
-    accent: days <= 7,
-  };
+  return { label: fillText(getT().recurring.inDays, days), overdue: false };
 }

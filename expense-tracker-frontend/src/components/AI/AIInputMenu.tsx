@@ -25,7 +25,7 @@ export default function AIInputMenu({
         className={`absolute bottom-6 sm:bottom-8 ${positionClass} z-[1000] flex flex-col items-end gap-3 pointer-events-none`}
       >
         {isOpen && (
-          <div className="flex flex-col gap-2 mb-2 animate-in slide-in-from-bottom-4 duration-300 pointer-events-auto">
+          <div className="flex flex-col gap-2 mb-2 duration-300 pointer-events-auto">
             {/* OCR */}
             <button
               type="button"
@@ -33,25 +33,15 @@ export default function AIInputMenu({
                 onOpenCamera();
                 setIsOpen(false);
               }}
-              className="group flex items-center gap-3
-              bg-[#FFF9E8] dark:bg-[#263B2B]
-              border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-              rounded-2xl p-2 pr-4
-              shadow-[0_18px_45px_rgba(38,59,43,0.22)]
-              hover:-translate-y-1 hover:scale-[1.02]
-              active:scale-95 transition-all"
+              className="group flex items-center gap-3 bg-surface border border-line rounded-lg p-2 pr-4 transition-all"
             >
               <div
-                className="w-11 h-11 rounded-2xl
-                bg-[#C86B3C] text-[#FFF4D8]
-                flex items-center justify-center
-                shadow-[0_10px_24px_rgba(200,107,60,0.28)]
-                group-hover:bg-[#9F4D2E] transition-colors"
+                className="w-11 h-11 rounded-lg bg-primary text-on-primary flex items-center justify-center group-hover:bg-primary-strong transition-colors"
               >
                 <Camera size={21} strokeWidth={2.5} />
               </div>
 
-              <p className="text-xs font-black uppercase tracking-widest text-[#263B2B] dark:text-[#F4E7C5] whitespace-nowrap">
+              <p className="text-sm font-medium text-ink whitespace-nowrap">
                 Quét hóa đơn
               </p>
             </button>
@@ -62,25 +52,25 @@ export default function AIInputMenu({
         <button
           type="button"
           onClick={() => setIsOpen(!isOpen)}
-          className={`relative w-16 h-16 rounded-[2rem]
+          className={`relative w-16 h-16 rounded-xl
           flex items-center justify-center
-          shadow-[0_18px_45px_rgba(38,59,43,0.28)]
-          transition-all duration-300 active:scale-95 overflow-hidden
+          
+          transition-all duration-300  overflow-hidden
           pointer-events-auto
           ${
             isOpen
-              ? "bg-[#263B2B] text-[#F4E7C5] rotate-45 dark:bg-[#F4E7C5] dark:text-[#263B2B]"
-              : "bg-[#C86B3C] text-[#FFF4D8] hover:bg-[#9F4D2E] hover:scale-110"
+              ? "bg-primary text-on-primary rotate-45  "
+              : "bg-primary text-on-primary hover:bg-primary-strong "
           }`}
         >
-          <div className="absolute inset-0 bg-[#D6B56D]/15" />
+          <div className="absolute inset-0 bg-scrim" />
 
           <div className="relative z-10">
             {isOpen ? <X size={28} /> : <Sparkles size={28} />}
           </div>
 
           {!isOpen && (
-            <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#D6B56D] border-2 border-[#FFF4D8]" />
+            <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-primary-soft border-2 border-on-primary/20" />
           )}
         </button>
       </div>

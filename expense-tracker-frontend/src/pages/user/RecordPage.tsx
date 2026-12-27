@@ -1,18 +1,13 @@
+import { getT } from "../../utils/i18n";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import {
-  ArrowRight,
-  CalendarClock,
-  ChevronRight,
-  ReceiptText,
-} from "lucide-react";
+import SegmentedControl from "../../components/Base/SegmentedControl";
 
 import Layout from "../Layout";
 import LayoutSkeleton from "../LayoutSkeleton";
 
-import TransactionForm, {
-  type TransactionFormSubmitData,
-} from "../../components/Transaction/TransactionForm";
+import TransactionForm from "../../components/Transaction/TransactionForm";
+import type { TransactionFormSubmitData } from "../../components/Transaction/transactionFormTypes";
 import RecurringExpenseForm, {
   type RecurringExpenseSubmitData,
 } from "../../components/Transaction/RecurringExpenseForm";
@@ -41,24 +36,13 @@ import { getErrorMessage } from "../../utils/getErrorMessage";
 
 type RecordMode = "transaction" | "recurring";
 
-const recordModes: Array<{
-  value: RecordMode;
-  title: string;
-  description: string;
-  icon: typeof ReceiptText;
-}> = [
-  {
-    value: "transaction",
-    title: "Giao dịch thông thường",
-    description: "Thu, chi, cho vay hoặc đi vay",
-    icon: ReceiptText,
-  },
-  {
-    value: "recurring",
-    title: "Khoản chi định kỳ",
-    description: "Tạo lịch chi dùng cho dự báo",
-    icon: CalendarClock,
-  },
+const recordModes: { value: RecordMode; label: string }[] = [
+  { value: "transaction", get label() {
+      return getT().transaction.transaction;
+    } },
+  { value: "recurring", get label() {
+      return getT().transaction.recurringPayment;
+    } },
 ];
 
 export default function RecordPage() {
@@ -76,8 +60,6 @@ export default function RecordPage() {
 
   const loadMetaData = useCallback(async () => {
     try {
-      setMetaLoading(true);
-
       const [categoryData, accountData] = await Promise.all([
         getCategories(),
         getAccounts(),
@@ -90,7 +72,7 @@ export default function RecordPage() {
     } catch (error) {
       console.error("Load record metadata error:", error);
       toast.error(
-        getErrorMessage(error, "Không thể tải danh mục hoặc tài khoản."),
+        getErrorMessage(error, getT().common.couldNotLoadCategoriesOrAccounts),
       );
     } finally {
       setMetaLoading(false);
@@ -110,24 +92,22 @@ export default function RecordPage() {
       );
     } catch (error) {
       console.error("Refresh accounts error:", error);
-      toast.error("Không thể cập nhật số dư tài khoản.");
+      toast.error(getT().transaction.couldNotRefreshTheAccountBalances);
     }
   }, []);
 
   const handleCreateTransaction = async (data: TransactionFormSubmitData) => {
-    if (!data.accountId || data.accountId <= 0) {
-      toast.error("Vui lòng chọn tài khoản.");
-      return;
-    }
-
-    if (!data.amount || data.amount <= 0) {
-      toast.error("Số tiền phải lớn hơn 0.");
-      return;
-    }
-
     setTransactionSubmitting(true);
 
     try {
+      if (!data.accountId || data.accountId <= 0) {
+        throw new Error(t.common.chooseAnAccount2);
+      }
+
+      if (!data.amount || data.amount <= 0) {
+        throw new Error(t.common.theAmountMustBeGreaterThan);
+      }
+
       if (
         data.type === TransactionType.Lend ||
         data.type === TransactionType.Borrow
@@ -140,7 +120,7 @@ export default function RecordPage() {
 
       if (data.type === TransactionType.Transfer) {
         throw new Error(
-          "Chuyển tiền phải được thực hiện bằng chức năng chuyển tiền riêng.",
+          t.transaction.useTheSeparateTransferFeatureTo,
         );
       }
 
@@ -148,11 +128,11 @@ export default function RecordPage() {
         data.type !== TransactionType.Expense &&
         data.type !== TransactionType.Income
       ) {
-        throw new Error("Loại giao dịch không được hỗ trợ.");
+        throw new Error(t.transaction.thisTransactionTypeIsNotSupported);
       }
 
       if (!data.userCategoryId || data.userCategoryId <= 0) {
-        throw new Error("Vui lòng chọn danh mục cho giao dịch.");
+        throw new Error(t.transaction.chooseACategoryForTheTransaction);
       }
 
       await createTransaction({
@@ -161,6 +141,7 @@ export default function RecordPage() {
         currency: data.currency,
         type: data.type,
         note: data.note?.trim() || null,
+        forecastTreatment: data.forecastTreatment,
         transactionDate: data.transactionFromDate,
         userCategoryId: data.userCategoryId,
         imageUrls: data.imageUrls ?? [],
@@ -171,6 +152,8 @@ export default function RecordPage() {
     } catch (error) {
       console.error("Create transaction error:", error);
       toast.error(getErrorMessage(error, t.common.error));
+      // Ném tiếp để TransactionForm giữ lại dữ liệu đã nhập.
+      throw error;
     } finally {
       setTransactionSubmitting(false);
     }
@@ -198,10 +181,10 @@ export default function RecordPage() {
       });
 
       setRecurringFormKey((current) => current + 1);
-      toast.success("Đã tạo khoản chi định kỳ.");
+      toast.success(t.transaction.recurringPaymentCreated);
     } catch (error) {
       console.error("Create recurring expense error:", error);
-      toast.error(getErrorMessage(error, "Không thể tạo khoản chi định kỳ."));
+      toast.error(getErrorMessage(error, t.transaction.couldNotCreateTheRecurringPayment));
     } finally {
       setRecurringSubmitting(false);
     }
@@ -212,13 +195,13 @@ export default function RecordPage() {
     const counterPartyName = loan?.counterPartyName?.trim();
 
     if (!counterPartyName) {
-      throw new Error("Vui lòng nhập tên bên vay hoặc bên cho vay.");
+      throw new Error(t.transaction.enterTheNameOfTheBorrower);
     }
 
     const duration = Number(loan?.duration ?? 0);
 
     if (!Number.isFinite(duration) || duration <= 0) {
-      throw new Error("Thời hạn khoản vay phải lớn hơn 0.");
+      throw new Error(t.transaction.theLoanTermMustBeGreater);
     }
 
     await createLoan({
@@ -249,7 +232,7 @@ export default function RecordPage() {
   if (metaLoading) {
     return (
       <Layout>
-        <LayoutSkeleton />
+        <LayoutSkeleton bare />
       </Layout>
     );
   }
@@ -257,79 +240,17 @@ export default function RecordPage() {
   return (
     <Layout>
       <div className="relative h-full w-full overflow-y-auto overflow-x-hidden pb-3 scroll-smooth">
-        <div className="pointer-events-none absolute top-40 -right-12 h-56 w-56 rounded-full bg-[#C86B3C]/12 blur-3xl" />
-        <div className="pointer-events-none absolute bottom-10 left-1/3 h-48 w-48 rounded-full bg-[#6F8F72]/12 blur-3xl" />
 
-        <div
-          className="relative z-10 mx-auto grid max-w-8xl grid-cols-1
-          items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)_300px]"
-        >
-          <aside
-            className="rounded-[2rem]
-            border border-[#D6B56D]/40 bg-[#FFF9E8]/90
-            p-2 backdrop-blur-sm
-            dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]/70
-            lg:sticky lg:top-0"
-          >
-            <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
-              {recordModes.map((mode) => {
-                const active = recordMode === mode.value;
-                const Icon = mode.icon;
+        <div className="mx-auto max-w-3xl">
+          <SegmentedControl
+            label={t.transaction.entryType}
+            value={recordMode}
+            options={recordModes}
+            onChange={setRecordMode}
+            className="mb-4"
+          />
 
-                return (
-                  <button
-                    key={mode.value}
-                    type="button"
-                    onClick={() => setRecordMode(mode.value)}
-                    className={`group flex min-w-0 items-center gap-3 rounded-[1.45rem]
-                    px-3 py-3 text-left transition-all active:scale-[0.98]
-                    ${
-                      active
-                        ? "bg-[#263B2B] text-[#F4E7C5] shadow-[0_12px_28px_rgba(38,59,43,0.18)] dark:bg-[#F4E7C5] dark:text-[#263B2B]"
-                        : "text-[#7A6F45] hover:bg-[#F4E7C5]/70 dark:text-[#F4E7C5]/65 dark:hover:bg-[#F4E7C5]/10"
-                    }`}
-                  >
-                    <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
-                        active
-                          ? "bg-[#FFF4D8]/12 dark:bg-[#263B2B]/10"
-                          : mode.value === "transaction"
-                            ? "bg-[#C86B3C]/12 text-[#C86B3C]"
-                            : "bg-[#6F8F72]/14 text-[#6F8F72]"
-                      }`}
-                    >
-                      <Icon size={18} />
-                    </span>
-
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[11px] font-black uppercase tracking-wide lg:normal-case lg:tracking-normal">
-                        {mode.title}
-                      </span>
-
-                      <span
-                        className={`mt-0.5 hidden text-[10px] font-semibold leading-4 lg:block ${
-                          active
-                            ? "text-[#F4E7C5]/60 dark:text-[#263B2B]/55"
-                            : "text-[#7A6F45]/65 dark:text-[#F4E7C5]/40"
-                        }`}
-                      >
-                        {mode.description}
-                      </span>
-                    </span>
-
-                    <ChevronRight
-                      size={15}
-                      className={`hidden shrink-0 transition-transform lg:block ${
-                        active ? "translate-x-0.5" : "opacity-35"
-                      }`}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
-
-          <main className="min-w-0 w-full max-w-6xl mx-auto">
+          <div>
             {recordMode === "transaction" ? (
               <TransactionForm
                 categories={categories}
@@ -355,31 +276,21 @@ export default function RecordPage() {
                   type="submit"
                   form="record-recurring-expense-form"
                   disabled={recurringSubmitting}
-                  className={`mx-auto mt-1 block w-full max-w-4xl rounded-[2.5rem]
-                  bg-[#C86B3C] py-4 text-xs font-black uppercase
-                  tracking-widest text-[#FFF4D8]
-                  shadow-[0_18px_45px_rgba(38,59,43,0.18)]
-                  transition-all active:scale-[0.97]
-                  ${
-                    recurringSubmitting
-                      ? "cursor-not-allowed opacity-70"
-                      : "hover:-translate-y-0.5 hover:bg-[#9F4D2E]"
-                  }`}
+                  className="btn-primary mt-1 min-h-12 w-full text-base"
                 >
                   <span className="flex items-center justify-center gap-2">
                     {recurringSubmitting ? (
-                      "Đang lưu..."
+                      t.quick.saving
                     ) : (
                       <>
-                        Tạo khoản định kỳ
-                        <ArrowRight size={20} />
+                        {t.common.createRecurringPayment}
                       </>
                     )}
                   </span>
                 </button>
               </>
             )}
-          </main>
+          </div>
         </div>
       </div>
     </Layout>

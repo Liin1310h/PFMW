@@ -1,15 +1,9 @@
-import { useState, useEffect, useMemo } from "react";
-import {
-  Users,
-  Activity,
-  Wallet,
-  Landmark,
-  FolderKanban,
-  TrendingUp,
-  BarChart3,
-  Database,
-  PieChart,
-} from "lucide-react";
+import { getT } from "../../utils/i18n";
+import { useTranslation } from "../../hook/useTranslation";
+import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
+
+import SummaryStrip from "../../components/Base/SummaryStrip";
 import Layout from "../Layout";
 import type {
   AdminDashboardDto,
@@ -17,173 +11,88 @@ import type {
   TopUserDto,
 } from "../../types/admin";
 import { getAdminDashboard } from "../../services/admin/adminDashboardService";
-import toast from "react-hot-toast";
 import LayoutSkeleton from "../LayoutSkeleton";
-import StatCard from "../../components/Base/StatCard";
 
 function formatNumber(value?: number) {
   return Number(value || 0).toLocaleString("vi-VN");
 }
 
-function MiniBarChart({
-  title,
-  subtitle,
-  data,
-  tone = "green",
-}: {
-  title: string;
-  subtitle: string;
-  data: MonthlyStatDto[];
-  tone?: "green" | "orange";
-}) {
-  const maxValue = Math.max(...data.map((x) => x.value), 1);
-  const barColor = tone === "orange" ? "bg-[#C86B3C]" : "bg-[#6F8F72]";
-  const iconColor = tone === "orange" ? "text-[#C86B3C]" : "text-[#6F8F72]";
+function MonthlyBars({ title, data }: { title: string; data: MonthlyStatDto[] }) {
+  const { t } = useTranslation();
+  const maxValue = Math.max(...data.map((item) => item.value), 1);
 
   return (
-    <div
-      className="relative overflow-hidden rounded-[2rem]
-      bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-      border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-      p-5 shadow-[0_14px_35px_rgba(38,59,43,0.06)]"
-    >
-      <div className="pointer-events-none absolute -top-16 -right-12 h-44 w-44 rounded-full bg-[#D6B56D]/14 blur-3xl" />
-
-      <div className="relative z-10 flex items-start justify-between">
-        <div>
-          <h3 className="text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
-            {title}
-          </h3>
-
-          <p className="mt-1 text-xs font-bold text-[#7A6F45] dark:text-[#F4E7C5]/60">
-            {subtitle}
-          </p>
-        </div>
-
-        <div
-          className={`h-10 w-10 rounded-2xl bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10 flex items-center justify-center ${iconColor}`}
-        >
-          <BarChart3 size={18} />
-        </div>
-      </div>
+    <section className="panel p-4 sm:p-5">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <p className="text-sm text-muted">{t.admin.last6Months}</p>
 
       {data.length > 0 ? (
-        <div className="relative z-10 h-48 flex items-end gap-2">
+        <ul className="mt-4 flex h-44 gap-2 sm:gap-4">
           {data.map((item) => (
-            <div
+            <li
               key={item.label}
-              className="flex-1 h-full flex flex-col items-center justify-end gap-2"
+              className="flex min-w-0 flex-1 flex-col text-center text-sm"
             >
-              <div className="relative h-36 w-full flex items-end rounded-xl bg-[#F4E7C5]/45 dark:bg-[#F4E7C5]/10 overflow-hidden">
+              <div className="flex min-h-0 flex-1 flex-col justify-end border-b border-line">
+                <span className="font-medium">{formatNumber(item.value)}</span>
                 <div
-                  className={`w-full rounded-t-xl ${barColor} transition-all duration-500`}
-                  style={{
-                    height: `${Math.max(8, (item.value / maxValue) * 100)}%`,
-                  }}
+                  className="bg-primary/70"
+                  style={{ height: `${(item.value / maxValue) * 80}%` }}
                 />
-
-                <span className="absolute top-2 left-1/2 -translate-x-1/2 text-[10px] font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                  {item.value}
-                </span>
               </div>
-
-              <p className="text-[9px] font-black text-[#7A6F45] dark:text-[#F4E7C5]/60 truncate">
-                {item.label}
-              </p>
-            </div>
+              <span className="mt-1.5 text-muted">
+                {item.label.replace(/\/\d{4}$/, "")}
+              </span>
+            </li>
           ))}
-        </div>
+        </ul>
       ) : (
-        <div className="relative z-10 h-48 flex items-center justify-center rounded-2xl bg-[#F4E7C5]/55 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10">
-          <p className="text-xs font-bold text-[#7A6F45] dark:text-[#F4E7C5]/60">
-            Chưa có dữ liệu biểu đồ
-          </p>
-        </div>
+        <p className="mt-4 text-sm text-muted">{t.admin.noDataYet}</p>
       )}
-    </div>
+    </section>
   );
 }
 
-function TopUsersCard({ users }: { users: TopUserDto[] }) {
+function TopUsers({ users }: { users: TopUserDto[] }) {
+  const { t } = useTranslation();
   return (
-    <div
-      className="relative overflow-hidden rounded-[2rem]
-      bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-      border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-      p-5 shadow-[0_14px_35px_rgba(38,59,43,0.06)]"
-    >
-      <div className="pointer-events-none absolute -top-16 -right-12 h-44 w-44 rounded-full bg-[#D6B56D]/14 blur-3xl" />
-
-      <div className="relative z-10 flex items-center justify-between mb-5">
-        <div>
-          <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#6F8F72] dark:text-[#D6B56D]">
-            Ranking
-          </p>
-
-          <h3 className="text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
-            Top active users
-          </h3>
-        </div>
-
-        <TrendingUp size={20} className="text-[#C86B3C]" />
-      </div>
+    <section className="panel p-4 sm:p-5">
+      <h2 className="text-lg font-semibold">{t.admin.mostActiveUsers}</h2>
 
       {users.length > 0 ? (
-        <div className="relative z-10 space-y-3">
-          {users.slice(0, 5).map((user, index) => (
-            <div
+        <ol className="mt-2 divide-y divide-line">
+          {users.slice(0, 5).map((user) => (
+            <li
               key={user.id}
-              className="flex items-center justify-between gap-3 rounded-2xl
-              bg-[#F4E7C5]/65 dark:bg-[#F4E7C5]/10
-              border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10
-              p-4"
+              className="flex items-baseline justify-between gap-4 py-3 last:pb-0"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="h-9 w-9 rounded-xl bg-[#263B2B] text-[#F4E7C5] dark:bg-[#F4E7C5] dark:text-[#263B2B] flex items-center justify-center text-xs font-black">
-                  {index + 1}
-                </div>
-
-                <div className="min-w-0">
-                  <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5] truncate">
-                    {user.fullName}
-                  </p>
-
-                  <p className="text-xs font-bold text-[#7A6F45] dark:text-[#F4E7C5]/60 truncate">
-                    {user.email}
-                  </p>
-
-                  <p className="mt-1 text-[10px] font-bold text-[#6F8F72] dark:text-[#D6B56D]">
-                    {formatNumber(user.accountCount)} acc •{" "}
-                    {formatNumber(user.budgetCount)} budgets •{" "}
-                    {formatNumber(user.loanCount)} loans
-                  </p>
-                </div>
-              </div>
-
-              <div className="text-right shrink-0">
-                <p className="text-sm font-black text-[#C86B3C]">
-                  {formatNumber(user.transactionCount)}
-                </p>
-
-                <p className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
-                  tx
+              <div className="min-w-0">
+                <p className="truncate font-medium">{user.fullName}</p>
+                <p className="truncate text-sm text-muted">{user.email}</p>
+                <p className="text-sm text-muted">
+                  {formatNumber(user.accountCount)} {t.admin.accounts}{" "}
+                  {formatNumber(user.budgetCount)} {t.admin.budgets2}{" "}
+                  {formatNumber(user.loanCount)} {t.admin.loans}
                 </p>
               </div>
-            </div>
+              <p className="shrink-0 font-semibold">
+                {formatNumber(user.transactionCount)}{" "}
+                <span className="text-sm font-normal text-muted">
+                  {t.admin.transactions}
+                </span>
+              </p>
+            </li>
           ))}
-        </div>
+        </ol>
       ) : (
-        <div className="relative z-10 h-64 flex items-center justify-center rounded-2xl bg-[#F4E7C5]/55 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10">
-          <p className="text-xs font-bold text-[#7A6F45] dark:text-[#F4E7C5]/60">
-            Chưa có dữ liệu top users
-          </p>
-        </div>
+        <p className="mt-2 text-sm text-muted">{t.history.empty}</p>
       )}
-    </div>
+    </section>
   );
 }
 
 export default function AdminDashboardPage() {
+  const { t } = useTranslation();
   const [data, setData] = useState<AdminDashboardDto | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -195,7 +104,7 @@ export default function AdminDashboardPage() {
       setData(res);
     } catch (error) {
       console.error(error);
-      toast.error("Không tải được dashboard");
+      toast.error(getT().admin.couldNotLoadTheDashboard);
     } finally {
       setLoading(false);
     }
@@ -205,316 +114,63 @@ export default function AdminDashboardPage() {
     fetchDashboard();
   }, []);
 
-  const activeRatio = useMemo(() => {
-    if (!data?.totalUsers) return 0;
-    return Math.round((data.activeUsers / data.totalUsers) * 100);
-  }, [data]);
-
-  const categorySummary = useMemo(() => {
-    const categoryTemplateCount = data?.categoryTemplates ?? 0;
-
-    const userCategoryCount = data?.userCategories ?? 0;
-
-    const total = categoryTemplateCount + userCategoryCount;
-
-    const templateRatio =
-      total > 0 ? Math.round((categoryTemplateCount / total) * 100) : 0;
-
-    return {
-      categoryTemplateCount,
-      userCategoryCount,
-      total,
-      templateRatio,
-    };
-  }, [data]);
-
   if (loading || !data) {
     return (
       <Layout mode="admin">
-        <LayoutSkeleton />
+        <LayoutSkeleton bare />
       </Layout>
     );
   }
 
+  const details = [
+    { label: t.admin.newThisMonth, value: data.newUsersThisMonth },
+    { label: t.admin.locked2, value: data.inactiveUsers },
+    { label: t.admin.budgetsCreated, value: data.totalBudgets },
+    { label: t.admin.templateCategories, value: data.categoryTemplates },
+    { label: t.admin.userCategories, value: data.userCategories },
+  ];
+
   return (
     <Layout mode="admin">
-      <div className="relative h-full w-full overflow-y-auto overflow-x-hidden pb-2 pr-1 scroll-smooth">
+      <div className="h-full overflow-y-auto pb-6">
         <div className="space-y-5">
-          {/* HERO */}
-          <div
-            className="relative overflow-hidden rounded-[2rem]
-            bg-[#263B2B] dark:bg-[#F4E7C5]
-            text-[#F4E7C5] dark:text-[#263B2B]
-            p-6 md:p-7
-            border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-            shadow-[0_24px_70px_rgba(38,59,43,0.24)]"
-          >
-            <div className="pointer-events-none absolute -top-24 -right-16 h-72 w-72 rounded-full bg-[#D6B56D]/20 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-[#C86B3C]/18 blur-3xl" />
-            <div className="pointer-events-none absolute inset-0 opacity-[0.06] bg-[radial-gradient(circle_at_1px_1px,#F4E7C5_1px,transparent_0)] [background-size:16px_16px]" />
+          <SummaryStrip
+            items={[
+              { label: t.admin.users, value: formatNumber(data.totalUsers) },
+              { label: t.common.active, value: formatNumber(data.activeUsers) },
+              { label: t.common.transactions, value: formatNumber(data.totalTransactions) },
+              { label: t.admin.openLoans, value: formatNumber(data.activeLoans) },
+            ]}
+          />
 
-            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[1.5fr_.8fr] gap-5">
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.22em] text-[#D6B56D] dark:text-[#9F4D2E] font-black">
-                  Admin overview
-                </p>
-
-                <h1 className="mt-2 text-3xl md:text-4xl font-black tracking-tight">
-                  System Dashboard
-                </h1>
-
-                <p className="mt-2 text-sm text-[#F4E7C5]/80 dark:text-[#263B2B]/70 font-semibold max-w-2xl">
-                  Theo dõi người dùng, giao dịch, ngân sách, khoản vay và danh
-                  mục hệ thống.
-                </p>
-
-                <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <div className="rounded-2xl bg-[#FFF4D8]/10 dark:bg-[#263B2B]/10 p-4 border border-[#FFF4D8]/10 dark:border-[#263B2B]/10">
-                    <p className="text-[10px] uppercase text-[#D6B56D] dark:text-[#9F4D2E] font-black">
-                      Users
-                    </p>
-
-                    <p className="mt-1 text-lg font-black">
-                      {formatNumber(data.totalUsers)}
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl bg-[#FFF4D8]/10 dark:bg-[#263B2B]/10 p-4 border border-[#FFF4D8]/10 dark:border-[#263B2B]/10">
-                    <p className="text-[10px] uppercase text-[#D6B56D] dark:text-[#9F4D2E] font-black">
-                      Active
-                    </p>
-
-                    <p className="mt-1 text-lg font-black">{activeRatio}%</p>
-                  </div>
-
-                  <div className="rounded-2xl bg-[#FFF4D8]/10 dark:bg-[#263B2B]/10 p-4 border border-[#FFF4D8]/10 dark:border-[#263B2B]/10">
-                    <p className="text-[10px] uppercase text-[#D6B56D] dark:text-[#9F4D2E] font-black">
-                      Transactions
-                    </p>
-
-                    <p className="mt-1 text-lg font-black">
-                      {formatNumber(data.totalTransactions)}
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl bg-[#FFF4D8]/10 dark:bg-[#263B2B]/10 p-4 border border-[#FFF4D8]/10 dark:border-[#263B2B]/10">
-                    <p className="text-[10px] uppercase text-[#D6B56D] dark:text-[#9F4D2E] font-black">
-                      Loans
-                    </p>
-
-                    <p className="mt-1 text-lg font-black">
-                      {formatNumber(data.activeLoans)}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                className="rounded-[1.5rem]
-                bg-[#FFF4D8]/10 dark:bg-[#263B2B]/10
-                border border-[#FFF4D8]/10 dark:border-[#263B2B]/10
-                p-5 flex flex-col justify-between"
-              >
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.22em] text-[#D6B56D] dark:text-[#9F4D2E] font-black">
-                    User health
-                  </p>
-
-                  <p className="mt-2 text-2xl font-black">
-                    {activeRatio}% active
-                  </p>
-
-                  <p className="mt-2 text-sm text-[#F4E7C5]/80 dark:text-[#263B2B]/70 font-semibold">
-                    {formatNumber(data.activeUsers)} active /{" "}
-                    {formatNumber(data.inactiveUsers)} inactive
-                  </p>
-                </div>
-
-                <div className="mt-5">
-                  <div className="h-3 rounded-full bg-[#FFF4D8]/15 dark:bg-[#263B2B]/15 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#D6B56D] dark:bg-[#C86B3C]"
-                      style={{ width: `${Math.min(activeRatio, 100)}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* STAT CARDS */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <StatCard
-              icon={<Users size={18} />}
-              label="Total Users"
-              value={formatNumber(data.totalUsers)}
-              sub={`${formatNumber(data.newUsersThisMonth)} new this month`}
-              tone="teal"
-            />
-
-            <StatCard
-              icon={<Activity size={18} />}
-              label="Active Users"
-              value={formatNumber(data.activeUsers)}
-              sub={`${formatNumber(data.inactiveUsers)} inactive users`}
-              tone="green"
-            />
-
-            <StatCard
-              icon={<Wallet size={18} />}
-              label="Transactions"
-              value={formatNumber(data.totalTransactions)}
-              sub={`${formatNumber(data.totalBudgets)} budgets`}
-              tone="gold"
-            />
-
-            <StatCard
-              icon={<Landmark size={18} />}
-              label="Active Loans"
-              value={formatNumber(data.activeLoans)}
-              sub="Current open loans"
-              tone="orange"
-            />
-          </div>
-
-          {/* CHARTS */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <MiniBarChart
-              title="User growth"
-              subtitle="Số user mới trong 6 tháng gần nhất"
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <MonthlyBars
+              title={t.admin.newUsers}
               data={data.monthlyUsers || []}
-              tone="green"
             />
-
-            <MiniBarChart
-              title="Transaction volume"
-              subtitle="Số giao dịch trong 6 tháng gần nhất"
+            <MonthlyBars
+              title={t.common.transactions2}
               data={data.monthlyTransactions || []}
-              tone="orange"
             />
           </div>
 
-          {/* TOP USERS + CATEGORY SUMMARY */}
-          <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_.9fr] gap-4">
-            <TopUsersCard users={data.topUsers || []} />
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <TopUsers users={data.topUsers || []} />
 
-            <div
-              className="relative overflow-hidden rounded-[2rem]
-    bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-    border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-    p-5 shadow-[0_14px_35px_rgba(38,59,43,0.06)]"
-            >
-              <div className="pointer-events-none absolute -top-16 -right-12 h-44 w-44 rounded-full bg-[#D6B56D]/14 blur-3xl" />
-
-              <div className="relative z-10 flex items-center justify-between mb-5">
-                <div>
-                  <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#6F8F72] dark:text-[#D6B56D]">
-                    Category summary
-                  </p>
-
-                  <h3 className="text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                    Tổng quan danh mục
-                  </h3>
-                </div>
-
-                <PieChart size={20} className="text-[#C86B3C]" />
-              </div>
-
-              <div className="relative z-10 space-y-4">
-                {/* CategoryTemplate */}
-                <div
-                  className="rounded-2xl
-        bg-[#F4E7C5]/65 dark:bg-[#F4E7C5]/10
-        border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10
-        p-4"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <FolderKanban
-                        size={18}
-                        className="shrink-0 text-[#C86B3C]"
-                      />
-
-                      <div className="min-w-0">
-                        <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                          Category templates
-                        </p>
-
-                        <p className="text-xs font-bold text-[#7A6F45] dark:text-[#F4E7C5]/60">
-                          Danh mục mẫu do Admin quản lý
-                        </p>
-                      </div>
-                    </div>
-
-                    <p className="shrink-0 text-xl font-black text-[#C86B3C]">
-                      {formatNumber(categorySummary.categoryTemplateCount)}
-                    </p>
-                  </div>
-                </div>
-
-                {/* UserCategory */}
-                <div
-                  className="rounded-2xl
-        bg-[#F4E7C5]/65 dark:bg-[#F4E7C5]/10
-        border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10
-        p-4"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Database size={18} className="shrink-0 text-[#6F8F72]" />
-
-                      <div className="min-w-0">
-                        <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                          User categories
-                        </p>
-
-                        <p className="text-xs font-bold text-[#7A6F45] dark:text-[#F4E7C5]/60">
-                          Danh mục thực tế thuộc người dùng
-                        </p>
-                      </div>
-                    </div>
-
-                    <p className="shrink-0 text-xl font-black text-[#6F8F72]">
-                      {formatNumber(categorySummary.userCategoryCount)}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Ratio */}
-                <div className="pt-2">
-                  <div className="flex justify-between mb-2">
-                    <span className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
-                      Template ratio
-                    </span>
-
-                    <span className="text-[10px] font-black uppercase text-[#C86B3C]">
-                      {categorySummary.templateRatio}%
-                    </span>
-                  </div>
-
+            <section className="panel p-4 sm:p-5">
+              <h2 className="text-lg font-semibold">{t.admin.systemDetails}</h2>
+              <dl className="mt-2 divide-y divide-line">
+                {details.map((item) => (
                   <div
-                    className="h-3 overflow-hidden rounded-full
-          bg-[#F4E7C5]/80 dark:bg-[#F4E7C5]/10
-          border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10"
+                    key={item.label}
+                    className="flex justify-between gap-4 py-2.5 last:pb-0"
                   >
-                    <div
-                      className="h-full rounded-full bg-[#C86B3C] transition-all duration-500"
-                      style={{
-                        width: `${Math.min(
-                          categorySummary.templateRatio,
-                          100,
-                        )}%`,
-                      }}
-                    />
+                    <dt className="text-muted">{item.label}</dt>
+                    <dd className="font-medium">{formatNumber(item.value)}</dd>
                   </div>
-
-                  <p className="mt-2 text-[10px] font-semibold text-[#7A6F45]/70 dark:text-[#F4E7C5]/45">
-                    Tổng cộng {formatNumber(categorySummary.total)} danh mục mẫu
-                    và danh mục người dùng.
-                  </p>
-                </div>
-              </div>
-            </div>
+                ))}
+              </dl>
+            </section>
           </div>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { getT } from "../../utils/i18n";
 import { DynamicIcon } from "../Base/DynamicIcon";
 
 import type { Category } from "../../types/category";
@@ -18,31 +19,31 @@ export const CategoryPicker = ({
   onSelect,
 }: CategoryPickerProps) => {
   return (
-    <div className="grid grid-cols-4 gap-4 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-[2rem]">
+    <div className="grid grid-cols-4 gap-4 p-4 bg-surface rounded-xl">
       {categories.map((cat) => (
         <button
           key={cat.id}
           type="button"
           onClick={() => onSelect(cat.id)}
-          className={`flex flex-col items-center gap-2 p-3 rounded-2xl transition-all ${
+          className={`flex flex-col items-center gap-2 p-3 rounded-lg transition-all ${
             selectedId === cat.id
-              ? "bg-white dark:bg-gray-900 shadow-md scale-105"
+              ? "bg-surface scale-105"
               : "opacity-60 hover:opacity-100"
           }`}
         >
           <div
-            className="w-12 h-12 rounded-full flex items-center justify-center shadow-sm"
-            style={{ backgroundColor: `${cat.color}20` }} // Màu nền nhạt 20%
+            className="w-12 h-12 rounded-full flex items-center justify-center"
+            style={{ backgroundColor: "rgb(var(--primary-soft))" }} // Màu nền nhạt 20%
           >
-            <DynamicIcon name={cat.icon} color={cat.color} size={24} />
+            <DynamicIcon name={cat.icon} color="rgb(var(--primary))" size={24} />
           </div>
 
-          <span className="text-[10px] font-black uppercase tracking-tighter text-gray-500">
+          <span className="text-sm font-medium text-muted">
             {cat.name}
           </span>
 
           {isExpenseCategory(cat.type) && (
-            <span className="text-[8px] font-bold uppercase tracking-tight text-gray-400">
+            <span className="text-sm font-medium tracking-tight text-muted">
               {getSpendingPriorityLabel(cat.spendingPriority)}
             </span>
           )}
@@ -61,16 +62,16 @@ function getSpendingPriorityLabel(
 ): string {
   switch (value ?? SpendingPriority.Essential) {
     case SpendingPriority.Mandatory:
-      return "Bắt buộc";
+      return getT().dashboard.prioMandatory;
 
     case SpendingPriority.Flexible:
-      return "Linh hoạt";
+      return getT().dashboard.prioFlexible;
 
     case SpendingPriority.Discretionary:
-      return "Tùy ý";
+      return getT().common.optional;
 
     case SpendingPriority.Essential:
     default:
-      return "Thiết yếu";
+      return getT().dashboard.prioEssential;
   }
 }

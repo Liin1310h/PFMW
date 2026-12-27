@@ -1,4 +1,7 @@
+import { useTranslation } from "../../hook/useTranslation";
+import { getT } from "../../utils/i18n";
 import { useState, useEffect, useMemo } from "react";
+import ModalPortal from "../Base/ModalPortal";
 import { X, CreditCard, Banknote, ChevronRight, Wallet } from "lucide-react";
 import {
   type Bank,
@@ -12,6 +15,7 @@ import { useSettings } from "../../context/SettingsContext";
 import {
   parseInputToNumber,
   formatInputByCurrency,
+  formatNumberForInput,
 } from "../../utils/currencyFormatter";
 import CurrencyConvertModal from "../Currency/CurrencyConvertModal";
 import ConfirmModal from "../Base/Modal";
@@ -33,6 +37,7 @@ export default function AddAccountModal({
   onSuccess,
   initialData,
 }: AddAccountModalProps) {
+  const { t } = useTranslation();
   const { currency: defaultCurrency } = useSettings();
 
   const [banks, setBanks] = useState<Bank[]>([]);
@@ -43,7 +48,7 @@ export default function AddAccountModal({
   const [name, setName] = useState("");
   const [balance, setBalance] = useState("");
   const [type, setType] = useState<"Cash" | "Bank">("Cash");
-  const [color, setColor] = useState("#6F8F72");
+  const [color, setColor] = useState("#56488F");
   const [logo, setLogo] = useState("");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -63,13 +68,13 @@ export default function AddAccountModal({
 
       setName(initialData.name || "");
       setBalance(
-        formatInputByCurrency(
-          String(initialData.balance ?? 0),
+        formatNumberForInput(
+          initialData.balance ?? 0,
           currentCurrency,
         ),
       );
       setType((initialData.type as "Cash" | "Bank") || "Cash");
-      setColor(initialData.color || "#6F8F72");
+      setColor(initialData.color || "#56488F");
       setCurrency(currentCurrency);
       setLogo(initialData.logo || "");
       setSearchTerm(initialData.name || "");
@@ -77,7 +82,7 @@ export default function AddAccountModal({
       setName("");
       setBalance("");
       setType("Cash");
-      setColor("#6F8F72");
+      setColor("#56488F");
       setCurrency(defaultCurrency || "VND");
       setLogo("");
       setSearchTerm("");
@@ -101,7 +106,7 @@ export default function AddAccountModal({
         setBanks(data || []);
       } catch (error) {
         console.error("Load banks error:", error);
-        toast.error("Không thể tải danh sách ngân hàng");
+        toast.error(getT().account.couldNotLoadTheListOf);
       }
     };
 
@@ -134,7 +139,7 @@ export default function AddAccountModal({
     setSelectedBank(null);
 
     if (nextType === "Cash") {
-      setColor("#6F8F72");
+      setColor("#56488F");
       setLogo("");
 
       if (!initialData) {
@@ -145,7 +150,7 @@ export default function AddAccountModal({
       return;
     }
 
-    setColor("#5F8A8B");
+    setColor("#56488F");
 
     if (!initialData) {
       setName("");
@@ -162,7 +167,7 @@ export default function AddAccountModal({
   const isEditing = Boolean(initialData);
   const handleChangeCurrency = (newCurrency: string) => {
     if (isEditing) {
-      toast.error("Không thể thay đổi đơn vị tiền tệ của tài khoản đã tạo.");
+      toast.error(t.account.youCannotChangeTheCurrencyOf);
       return;
     }
 
@@ -181,19 +186,19 @@ export default function AddAccountModal({
     if (!normalizedName) {
       toast.error(
         type === "Bank"
-          ? "Vui lòng chọn ngân hàng."
-          : "Vui lòng nhập tên tài khoản.",
+          ? t.account.chooseABank
+          : t.account.enterAnAccountName,
       );
       return;
     }
 
     if (normalizedName.length > 100) {
-      toast.error("Tên tài khoản không được vượt quá 100 ký tự.");
+      toast.error(t.account.theAccountNameCannotBeLonger);
       return;
     }
 
     if (type === "Bank" && !initialData && !selectedBank) {
-      toast.error("Vui lòng chọn ngân hàng trong danh sách.");
+      toast.error(t.account.chooseABankFromTheList);
       return;
     }
 
@@ -203,7 +208,7 @@ export default function AddAccountModal({
       rawBalance = balance.trim() ? parseInputToNumber(balance, currency) : 0;
 
       if (!Number.isFinite(rawBalance) || rawBalance < 0) {
-        toast.error("Số dư ban đầu không hợp lệ.");
+        toast.error(t.account.theOpeningBalanceIsNotValid);
         return;
       }
     }
@@ -250,14 +255,14 @@ export default function AddAccountModal({
       }
 
       toast.success(
-        isEditing ? "Đã cập nhật tài khoản." : "Đã thêm tài khoản.",
+        isEditing ? t.account.accountUpdated : t.account.accountAdded,
       );
 
       await onSuccess(savedAccount);
       handleClose();
     } catch (error) {
       console.error("Save account error:", error);
-      toast.error(getErrorMessage(error, "Không thể lưu tài khoản."));
+      toast.error(getErrorMessage(error, t.account.couldNotSaveTheAccount));
     } finally {
       setIsSubmitting(false);
     }
@@ -266,7 +271,7 @@ export default function AddAccountModal({
   const handleConvertDone = (newAmount: number) => {
     if (!pendingCurrency) return;
     setCurrency(pendingCurrency);
-    setBalance(formatInputByCurrency(String(newAmount), pendingCurrency));
+    setBalance(formatNumberForInput(newAmount, pendingCurrency));
     setShowConvert(false);
     setSourceCurrency("");
     setPendingCurrency("");
@@ -291,7 +296,7 @@ export default function AddAccountModal({
     );
 
     setCurrency(pendingCurrency);
-    setBalance(formatInputByCurrency(String(currentAmount), pendingCurrency));
+    setBalance(formatNumberForInput(currentAmount, pendingCurrency));
     setShowConfirm(false);
     setSourceCurrency("");
     setPendingCurrency("");
@@ -317,33 +322,26 @@ export default function AddAccountModal({
 
   return (
     <>
+      <ModalPortal onClose={handleClose}>
       <div className="absolute inset-0 z-[100] h-full flex items-center justify-center">
         <div
-          className="absolute inset-0  bg-[#FFF4D8] dark:bg-[#1F2E24] backdrop-blur-md h-full w-full"
+          className="absolute inset-0 bg-scrim h-full w-full"
           onClick={handleClose}
         />
 
         {/* Nội dung Modal */}
         <div
-          className="relative w-full max-w-md max-h-[calc(100%-1.5rem)] flex flex-col overflow-hidden
-          rounded-[2rem]
-          bg-[#FFF9E8] dark:bg-[#263B2B]
-          border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-          shadow-[0_30px_90px_rgba(0,0,0,0.38)]
-          animate-in zoom-in-95 duration-200"
+          className="relative w-full max-w-md max-h-[calc(100%-1.5rem)] flex flex-col overflow-hidden rounded-xl bg-surface border border-line shadow-overlay duration-200"
         >
           {/* Background decorations */}
-          <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/16 blur-3xl" />
-          <div className="pointer-events-none absolute inset-0 opacity-[0.06] bg-[radial-gradient(circle_at_1px_1px,#263B2B_1px,transparent_0)] [background-size:16px_16px]" />
 
           {/* Header */}
-          <div className="relative z-10 flex items-center justify-between border-b border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 px-5 py-4 shrink-0">
+          <div className="relative z-10 flex items-center justify-between border-b border-line px-5 py-4 shrink-0">
             <div className="flex items-center gap-3">
               <div
-                className={`h-12 w-12 rounded-2xl text-[#FFF4D8]
-                flex items-center justify-center shadow-[0_10px_24px_rgba(38,59,43,0.18)]
-                ${type === "Bank" ? "bg-[#5F8A8B]" : "bg-[#6F8F72]"}`}
+                className={`h-12 w-12 rounded-lg text-on-primary
+                flex items-center justify-center 
+                ${type === "Bank" ? "bg-primary" : "bg-primary"}`}
               >
                 {type === "Bank" ? (
                   <CreditCard size={23} />
@@ -352,8 +350,8 @@ export default function AddAccountModal({
                 )}
               </div>
 
-              <h2 className="text-lg font-black uppercase text-[#263B2B] dark:text-[#F4E7C5]">
-                {initialData ? "Chỉnh sửa tài khoản" : "Thêm tài khoản"}
+              <h2 className="text-lg font-semibold text-ink">
+                {initialData ? t.account.editAccount2 : t.account.addAccount2}
               </h2>
             </div>
 
@@ -361,14 +359,7 @@ export default function AddAccountModal({
               type="button"
               onClick={handleClose}
               disabled={isSubmitting}
-              className="h-10 w-10 rounded-2xl
-              bg-[#F4E7C5]/70 text-[#263B2B]
-              hover:bg-[#C86B3C] hover:text-[#FFF4D8]
-              dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]
-              dark:hover:bg-[#C86B3C]
-              transition-all active:scale-95
-              flex items-center justify-center
-              disabled:opacity-50"
+              className="h-10 w-10 rounded-lg bg-subtle text-ink hover:bg-subtle hover:text-ink transition-all flex items-center justify-center disabled:opacity-50"
             >
               <X size={20} />
             </button>
@@ -381,48 +372,45 @@ export default function AddAccountModal({
               <button
                 type="button"
                 onClick={() => handleTypeChange("Cash")}
-                className={`p-4 rounded-2xl flex flex-col items-center gap-2 border transition-all active:scale-95 ${
+                className={`p-4 rounded-lg flex flex-col items-center gap-2 border transition-all  ${
                   type === "Cash"
-                    ? "bg-[#6F8F72] border-[#6F8F72] text-[#FFF4D8] shadow-[0_12px_28px_rgba(111,143,114,0.25)]"
-                    : "bg-[#F4E7C5]/60 dark:bg-[#F4E7C5]/10 border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 text-[#7A6F45] dark:text-[#D6B56D] hover:bg-[#E7C87D]/45"
+                    ? "bg-primary border-line text-on-primary "
+                    : "bg-subtle border-line text-muted hover:bg-subtle"
                 }`}
               >
                 <Banknote size={24} />
-                <span className="text-[10px] font-black uppercase tracking-widest">
-                  Tiền mặt
+                <span className="text-sm font-medium">
+                  {t.account.cash}
                 </span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleTypeChange("Bank")}
-                className={`p-4 rounded-2xl flex flex-col items-center gap-2 border transition-all active:scale-95 ${
+                className={`p-4 rounded-lg flex flex-col items-center gap-2 border transition-all  ${
                   type === "Bank"
-                    ? "bg-[#5F8A8B] border-[#5F8A8B] text-[#FFF4D8] shadow-[0_12px_28px_rgba(95,138,139,0.25)]"
-                    : "bg-[#F4E7C5]/60 dark:bg-[#F4E7C5]/10 border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 text-[#7A6F72] dark:text-[#D6B56D] hover:bg-[#E7C87D]/45"
+                    ? "bg-primary border-line text-on-primary "
+                    : "bg-subtle border-line text-muted hover:bg-subtle"
                 }`}
               >
                 <CreditCard size={24} />
-                <span className="text-[10px] font-black uppercase tracking-widest">
-                  Ngân hàng
+                <span className="text-sm font-medium">
+                  {t.common.bank}
                 </span>
               </button>
             </div>
 
             {/* Name / Bank */}
             <div
-              className="relative rounded-[2rem]
-              bg-[#FFF9E8] dark:bg-[#263B2B]/80
-              border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-              p-4 shadow-sm"
+              className="relative rounded-xl bg-surface border border-line p-4"
             >
-              <label className="ml-2 text-[10px] font-black uppercase tracking-wider text-[#6F8F72] dark:text-[#D6B56D]">
-                {type === "Bank" ? "Chọn ngân hàng" : "Tên tài khoản"}
+              <label className="ml-2 text-sm font-medium text-muted">
+                {type === "Bank" ? t.account.chooseABank2 : t.account.accountName}
               </label>
 
               <div className="relative mt-1 flex items-center gap-2">
                 {type === "Bank" && logo && !showBankList && (
-                  <div className="ml-2 h-8 w-12 rounded-xl bg-white border border-[#D6B56D]/30 p-1 flex items-center justify-center shrink-0">
+                  <div className="ml-2 h-8 w-12 rounded-xl bg-surface border border-line p-1 flex items-center justify-center shrink-0">
                     <img
                       src={logo}
                       alt="bank-logo"
@@ -449,21 +437,15 @@ export default function AddAccountModal({
                   }}
                   placeholder={
                     type === "Bank"
-                      ? "Tìm kiếm tên ngân hàng..."
-                      : "Ví dụ: Ví tiêu vặt..."
+                      ? t.account.searchForABank
+                      : t.account.examplePocketMoney
                   }
-                  className="w-full bg-transparent p-2 font-bold outline-none
-                  text-[#263B2B] dark:text-[#F4E7C5]
-                  placeholder:text-[#8B7A4B]/60"
+                  className="w-full bg-transparent p-2 font-medium outline-none text-ink placeholder:text-muted"
                 />
 
                 {type === "Bank" && showBankList && (
                   <div
-                    className="absolute top-full left-0 right-0 z-[130] mt-3 max-h-60 overflow-y-auto
-                    bg-[#FFF9E8] dark:bg-[#263B2B]
-                    border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-                    rounded-2xl shadow-[0_22px_55px_rgba(38,59,43,0.22)]
-                    p-2 custom-scrollbar"
+                    className="absolute top-full left-0 right-0 z-[130] mt-3 max-h-60 overflow-y-auto bg-surface border border-line rounded-lg p-2 custom-scrollbar"
                   >
                     {filteredBanks.length > 0 ? (
                       filteredBanks.map((bank) => (
@@ -474,11 +456,9 @@ export default function AddAccountModal({
                             e.preventDefault();
                             handleSelectBank(bank);
                           }}
-                          className="w-full flex items-center gap-3 p-3
-                          hover:bg-[#F4E7C5]/80 dark:hover:bg-[#F4E7C5]/10
-                          rounded-xl cursor-pointer transition-colors text-left"
+                          className="w-full flex items-center gap-3 p-3 hover:bg-subtle rounded-xl cursor-pointer transition-colors text-left"
                         >
-                          <div className="w-10 h-7 bg-white rounded p-1 border border-[#D6B56D]/35 flex items-center justify-center shrink-0">
+                          <div className="w-10 h-7 bg-surface rounded p-1 border border-line flex items-center justify-center shrink-0">
                             <img
                               src={bank.logo}
                               alt={bank.code}
@@ -487,24 +467,24 @@ export default function AddAccountModal({
                           </div>
 
                           <div className="flex-1 min-w-0">
-                            <p className="text-xs font-black text-[#263B2B] dark:text-[#F4E7C5] leading-none">
+                            <p className="text-sm font-medium text-ink leading-none">
                               {bank.shortName}
                             </p>
 
-                            <p className="text-[9px] text-[#6F8F72] dark:text-[#D6B56D] truncate mt-1">
+                            <p className="text-xs text-muted truncate mt-1">
                               {bank.name}
                             </p>
                           </div>
 
                           <ChevronRight
                             size={14}
-                            className="text-[#C86B3C] shrink-0"
+                            className="text-primary shrink-0"
                           />
                         </button>
                       ))
                     ) : (
-                      <p className="text-center py-4 text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase tracking-widest">
-                        Không tìm thấy ngân hàng
+                      <p className="text-center py-4 text-sm font-medium text-muted">
+                        {t.account.noBankFound}
                       </p>
                     )}
                   </div>
@@ -514,30 +494,24 @@ export default function AddAccountModal({
 
             {/* Balance */}
             <div
-              className="rounded-[2rem]
-              bg-[#FFF9E8] dark:bg-[#263B2B]/80
-              border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-              p-4 shadow-sm"
+              className="rounded-xl bg-surface border border-line p-4"
             >
               <div className="flex justify-between items-center px-2">
-                <label className="text-[10px] font-black uppercase tracking-wider text-[#6F8F72] dark:text-[#D6B56D]">
-                  {isEditing ? "Số dư hiện tại" : "Số dư ban đầu"}
+                <label className="text-sm font-medium text-muted">
+                  {isEditing ? t.dashboard.currentBalance : t.account.openingBalance}
                 </label>
 
                 <select
                   value={currency}
                   disabled={isEditing}
                   onChange={(e) => handleChangeCurrency(e.target.value)}
-                  className="bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10
-                  border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-                  rounded-xl px-2 py-1
-                  text-[10px] font-black text-[#C86B3C] outline-none"
+                  className="bg-subtle border border-line rounded-xl px-2 py-1 text-sm font-medium text-primary outline-none"
                 >
                   {CURRENCIES.map((curr) => (
                     <option
                       key={curr.code}
                       value={curr.code}
-                      className="bg-[#FFF9E8] text-[#263B2B]"
+                      className="bg-surface text-ink"
                     >
                       {curr.code} ({curr.symbol})
                     </option>
@@ -551,9 +525,7 @@ export default function AddAccountModal({
                 disabled={isEditing}
                 onChange={handleBalanceChange}
                 placeholder="0"
-                className="w-full bg-transparent p-2 font-black outline-none
-                text-[#6F8F72] text-2xl
-                placeholder:text-[#D6B56D]/50"
+                className="w-full bg-transparent p-2 font-semibold outline-none text-muted text-2xl placeholder:text-muted"
               />
             </div>
 
@@ -562,37 +534,38 @@ export default function AddAccountModal({
               type="button"
               onClick={handleSubmit}
               disabled={isSubmitting}
-              className={`w-full rounded-[2rem] py-5
-              font-black text-xs uppercase tracking-widest
-              text-[#FFF4D8]
-              shadow-[0_18px_45px_rgba(38,59,43,0.18)]
-              transition-all active:scale-95 mt-2
+              className={`w-full rounded-xl py-5
+              font-semibold text-xs  
+              text-on-primary
+              
+              transition-all  mt-2
               ${
                 isSubmitting
-                  ? "bg-[#7A6F45] opacity-70 cursor-not-allowed"
+                  ? "bg-primary opacity-70 cursor-not-allowed"
                   : type === "Bank"
-                    ? "bg-[#5F8A8B] hover:bg-[#4E7778]"
-                    : "bg-[#6F8F72] hover:bg-[#55745A]"
+                    ? "bg-primary hover:bg-primary-strong"
+                    : "bg-primary hover:bg-primary-strong"
               }`}
             >
               {isSubmitting
-                ? "ĐANG XỬ LÝ..."
+                ? t.common.processing
                 : initialData
-                  ? "CẬP NHẬT THAY ĐỔI"
-                  : "XÁC NHẬN THÊM"}
+                  ? t.account.saveChanges
+                  : t.account.addAccount2}
             </button>
           </div>
         </div>
       </div>
+      </ModalPortal>
 
       <ConfirmModal
         isOpen={showConfirm}
         onClose={handleSkipConvert}
         onConfirm={handleConfirmConvert}
-        title="Đổi đơn vị tiền tệ?"
-        description="Bạn có muốn chuyển đổi số dư hiện tại sang đơn vị tiền mới không?"
-        confirmText="Có, chuyển đổi"
-        cancelText="Không"
+        title={t.account.changeTheCurrency}
+        description={t.account.doYouWantToConvertThe}
+        confirmText={t.account.yesConvert}
+        cancelText={t.account.no}
         variant="primary"
         closeOnConfirm={false}
       />

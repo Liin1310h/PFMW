@@ -1,3 +1,5 @@
+import { useTranslation } from "../../hook/useTranslation";
+import { getT } from "../../utils/i18n";
 import { useMemo, useState } from "react";
 import {
   BrainCircuit,
@@ -29,20 +31,32 @@ interface ForecastTreatmentSelectProps {
 const forecastTreatmentOptions: ForecastTreatmentOption[] = [
   {
     value: ForecastTreatment.Normal,
-    label: "Chi tiêu thông thường",
-    description: "Được dùng để học và dự báo thói quen chi tiêu.",
+    get label() {
+      return getT().common.regularSpending;
+    },
+    get description() {
+      return getT().common.usedToLearnAndForecastYour;
+    },
     icon: "normal",
   },
   {
     value: ForecastTreatment.RecurringKnown,
-    label: "Khoản định kỳ đã biết",
-    description: "Khoản đã biết trước và không được đưa vào dữ liệu học máy.",
+    get label() {
+      return getT().common.knownRecurringPayment;
+    },
+    get description() {
+      return getT().forecast.knownInAdvanceSoItIs;
+    },
     icon: "recurring",
   },
   {
     value: ForecastTreatment.Exceptional,
-    label: "Chi tiêu bất thường",
-    description: "Khoản hiếm gặp và không đại diện cho thói quen chi tiêu.",
+    get label() {
+      return getT().common.unusualSpending;
+    },
+    get description() {
+      return getT().forecast.rareSpendingThatDoesNotReflect;
+    },
     icon: "exceptional",
   },
 ];
@@ -55,14 +69,14 @@ function ForecastTreatmentIcon({
   size: number;
 }) {
   if (icon === "recurring") {
-    return <CalendarClock size={size} className="text-[#5F8A8B]" />;
+    return <CalendarClock size={size} className="text-muted" />;
   }
 
   if (icon === "exceptional") {
-    return <CircleAlert size={size} className="text-[#C86B3C]" />;
+    return <CircleAlert size={size} className="text-primary" />;
   }
 
-  return <Sparkles size={size} className="text-[#6F8F72]" />;
+  return <Sparkles size={size} className="text-muted" />;
 }
 
 export default function ForecastTreatmentSelect({
@@ -70,6 +84,7 @@ export default function ForecastTreatmentSelect({
   onChange,
   disabled = false,
 }: ForecastTreatmentSelectProps) {
+  const { t } = useTranslation();
   const [searchValue, setSearchValue] = useState("");
   const [isFocused, setIsFocused] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -83,16 +98,16 @@ export default function ForecastTreatmentSelect({
 
   return (
     <div className="space-y-2">
-      <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase flex items-center gap-2 ml-2 tracking-wider">
+      <label className="text-sm font-medium text-muted flex items-center gap-2 ml-2">
         <BrainCircuit size={12} />
-        Xử lý trong dự báo
+        {t.common.useInTheForecast}
       </label>
 
       <div className={disabled ? "pointer-events-none opacity-70" : ""}>
         <SearchableSelect
           items={forecastTreatmentOptions}
           value={selectedOption}
-          placeholder="Chọn cách xử lý trong dự báo"
+          placeholder={t.forecast.chooseHowTheForecastUsesThis}
           onChange={(option) => onChange(option.value)}
           getLabel={(option) => option.label}
           getKey={(option) => option.value}
@@ -110,27 +125,27 @@ export default function ForecastTreatmentSelect({
               <div
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
                   option.value === ForecastTreatment.Normal
-                    ? "bg-[#6F8F72]/15"
+                    ? "bg-primary-soft"
                     : option.value === ForecastTreatment.RecurringKnown
-                      ? "bg-[#5F8A8B]/12"
-                      : "bg-[#C86B3C]/12"
+                      ? "bg-primary-soft"
+                      : "bg-primary-soft"
                 }`}
               >
                 <ForecastTreatmentIcon icon={option.icon} size={16} />
               </div>
 
               <div className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-black">
+                <span className="truncate text-sm font-semibold">
                   {option.label}
                 </span>
 
-                <span className="text-[9px] font-bold">
+                <span className="text-sm font-medium">
                   {option.description}
                 </span>
               </div>
 
               {selected && (
-                <div className="ml-auto h-2 w-2 shrink-0 rounded-full bg-[#C86B3C]" />
+                <div className="ml-auto h-2 w-2 shrink-0 rounded-full bg-primary" />
               )}
             </div>
           )}

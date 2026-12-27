@@ -1,3 +1,5 @@
+import { useTranslation } from "../../hook/useTranslation";
+import { fillText } from "../../utils/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FileText,
@@ -27,6 +29,15 @@ import type {
   AddCategoryChildrenRequest,
 } from "../../types/category";
 import { getErrorMessage } from "../../utils/getErrorMessage";
+import { FieldContainer, FieldLabel } from "./CategoryModalFields";
+import {
+  AVAILABLE_COLORS,
+  AVAILABLE_ICONS,
+  EXPENSE_TYPE,
+  INCOME_TYPE,
+  SPENDING_PRIORITY_OPTIONS,
+  flattenTemplates,
+} from "./categoryModalOptions";
 import {
   SpendingPriority,
   type SpendingPriority as SpendingPriorityValue,
@@ -41,10 +52,10 @@ interface Props {
   initialData?: Category | null;
   parentCategory?: Category | null;
 
-  onSubmit: (
-    payload: CreateCategoryRequest | UpdateCategoryRequest,
-    id?: number,
-  ) => Promise<void>;
+  onSubmit: (payload: CreateCategoryRequest) => Promise<void>;
+
+  /** Bắt buộc khi mở modal với initialData. */
+  onUpdate?: (id: number, payload: UpdateCategoryRequest) => Promise<void>;
 
   onAddChildren: (
     parentCategoryId: number,
@@ -55,94 +66,6 @@ interface Props {
   submitText?: string;
 }
 
-const EXPENSE_TYPE: CategoryType = 1;
-const INCOME_TYPE: CategoryType = 2;
-
-const AVAILABLE_ICONS = [
-  "Utensils",
-  "ShoppingBag",
-  "Car",
-  "Heart",
-  "Home",
-  "Gamepad",
-  "Briefcase",
-  "Gift",
-  "Coffee",
-  "Smartphone",
-  "Music",
-  "Camera",
-  "Plane",
-  "Dog",
-  "Zap",
-  "ShoppingBasket",
-  "Dumbbell",
-  "Stethoscope",
-  "GraduationCap",
-  "Baby",
-  "Bicycle",
-  "Bus",
-  "Cookie",
-  "Shirt",
-  "User",
-  "Settings",
-  "Trophy",
-  "Wallet",
-  "Beer",
-  "Pizza",
-  "Tag",
-  "Laptop",
-  "Receipt",
-  "Banknote",
-  "CircleDollarSign",
-  "House",
-];
-
-const SPENDING_PRIORITY_OPTIONS: Array<{
-  value: SpendingPriorityValue;
-  label: string;
-  description: string;
-}> = [
-  {
-    value: SpendingPriority.Mandatory,
-    label: "Bắt buộc",
-    description: "Khoản cần ưu tiên cao và khó cắt giảm.",
-  },
-  {
-    value: SpendingPriority.Essential,
-    label: "Thiết yếu",
-    description: "Khoản cần thiết trong sinh hoạt thường ngày.",
-  },
-  {
-    value: SpendingPriority.Flexible,
-    label: "Linh hoạt",
-    description: "Có thể điều chỉnh khi cần cân đối ngân sách.",
-  },
-  {
-    value: SpendingPriority.Discretionary,
-    label: "Tùy ý",
-    description: "Có thể cắt giảm mà ít ảnh hưởng đến nhu cầu chính.",
-  },
-];
-
-const AVAILABLE_COLORS = [
-  "#C86B3C",
-  "#6F8F72",
-  "#D6B56D",
-  "#5F8A8B",
-  "#9F4D2E",
-  "#BFA66A",
-  "#7A6F45",
-  "#E7C87D",
-  "#263B2B",
-  "#55745A",
-  "#A65F3C",
-  "#8B7A4B",
-  "#4F6F52",
-  "#B7825B",
-  "#9C6B38",
-  "#5E6E4A",
-];
-
 export default function AddCategoryModal({
   isOpen,
   onClose,
@@ -150,10 +73,12 @@ export default function AddCategoryModal({
   initialData,
   parentCategory,
   onSubmit,
+  onUpdate,
   onAddChildren,
   title,
   submitText,
 }: Props) {
+  const { t } = useTranslation();
   const isEditing = Boolean(initialData);
   const isCreatingChild = !isEditing && Boolean(parentCategory);
 
@@ -170,7 +95,7 @@ export default function AddCategoryModal({
 
   const [selectedIcon, setSelectedIcon] = useState("Tag");
 
-  const [selectedColor, setSelectedColor] = useState("#C86B3C");
+  const [selectedColor, setSelectedColor] = useState("#56488F");
 
   const [description, setDescription] = useState("");
 
@@ -194,7 +119,7 @@ export default function AddCategoryModal({
       setName(initialData.name);
       setType(initialData.type);
       setSelectedIcon(initialData.icon || "Tag");
-      setSelectedColor(initialData.color || "#C86B3C");
+      setSelectedColor(initialData.color || "#56488F");
       setDescription(initialData.description || "");
 
       setSpendingPriority(
@@ -210,7 +135,7 @@ export default function AddCategoryModal({
 
       setSelectedIcon(parentCategory?.icon || "Tag");
 
-      setSelectedColor(parentCategory?.color || "#C86B3C");
+      setSelectedColor(parentCategory?.color || "#56488F");
 
       setDescription("");
 
@@ -314,14 +239,14 @@ export default function AddCategoryModal({
   const modalTitle =
     title ??
     (isEditing
-      ? "Chỉnh sửa danh mục"
+      ? t.category.editCategory
       : isCreatingChild
-        ? `Thêm danh mục con cho ${parentCategory?.name}`
-        : "Tạo danh mục mới");
+        ? fillText(t.common.addASubcategoryTo, parentCategory?.name)
+        : t.category.createCategory);
 
   const modalSubmitText = isSubmitting
-    ? "ĐANG LƯU..."
-    : (submitText ?? (isEditing ? "CẬP NHẬT" : "TẠO DANH MỤC"));
+    ? t.common.saving
+    : (submitText ?? (isEditing ? t.common.update : t.common.createCategory));
 
   const handleTemplateChange = (templateId: number) => {
     if (!templateId) {
@@ -345,7 +270,7 @@ export default function AddCategoryModal({
     setName(template.name);
     setType(template.type);
     setSelectedIcon(template.icon || "Tag");
-    setSelectedColor(template.color || "#C86B3C");
+    setSelectedColor(template.color || "#56488F");
     setDescription(template.description || "");
 
     setSpendingPriority(
@@ -377,22 +302,22 @@ export default function AddCategoryModal({
     const normalizedName = name.trim();
 
     if (!normalizedName) {
-      toast.error("Vui lòng nhập tên danh mục.");
+      toast.error(t.category.enterACategoryName);
       return;
     }
 
     if (normalizedName.length > 100) {
-      toast.error("Tên danh mục không được vượt quá 100 ký tự.");
+      toast.error(t.common.theCategoryNameCannotBeLonger);
       return;
     }
 
     if (description.trim().length > 500) {
-      toast.error("Mô tả không được vượt quá 500 ký tự.");
+      toast.error(t.common.theDescriptionCannotBeLongerThan);
       return;
     }
 
     if (initialData?.isFallback) {
-      toast.error("Không thể chỉnh sửa danh mục dự phòng.");
+      toast.error(t.category.youCannotEditTheFallbackCategory);
       return;
     }
 
@@ -411,7 +336,7 @@ export default function AddCategoryModal({
               : SpendingPriority.Essential,
         };
 
-        await onSubmit(updatePayload, initialData.id);
+        await onUpdate?.(initialData.id, updatePayload);
       } else if (parentCategory) {
         const childPayload: AddCategoryChildrenRequest = {
           children: [
@@ -453,7 +378,7 @@ export default function AddCategoryModal({
     } catch (error) {
       console.error("Save category error:", error);
 
-      toast.error(getErrorMessage(error, "Không thể lưu danh mục."));
+      toast.error(getErrorMessage(error, t.category.couldNotSaveTheCategory));
     } finally {
       setIsSubmitting(false);
     }
@@ -464,30 +389,23 @@ export default function AddCategoryModal({
   }
 
   return (
-    <ModalPortal>
-      <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#FFF4D8] dark:bg-[#1F2E24] backdrop-blur-md p-6">
+    <ModalPortal onClose={handleClose}>
+      <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-scrim p-6">
         <div
-          className="relative w-full max-w-2xl max-h-[92vh]
-          overflow-hidden rounded-t-[2.5rem] md:rounded-[2rem]
-          bg-[#FFF9E8] dark:bg-[#263B2B]
-          border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-          shadow-[0_30px_90px_rgba(0,0,0,0.38)]
-          animate-in slide-in-from-bottom-10 md:zoom-in-95"
+          className="relative w-full max-w-2xl max-h-[92vh] overflow-hidden rounded-t-xl md:rounded-xl bg-surface border border-line shadow-overlay md:"
         >
-          <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
 
-          <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/16 blur-3xl" />
 
           {/* Header */}
-          <div className="relative z-10 flex items-center justify-between border-b border-[#D6B56D]/35 px-5 py-4 dark:border-[#F4E7C5]/10">
+          <div className="relative z-10 flex items-center justify-between border-b border-line px-5 py-4">
             <div>
-              <h2 className="text-lg font-black uppercase text-[#263B2B] dark:text-[#F4E7C5]">
+              <h2 className="text-lg font-semibold text-ink">
                 {modalTitle}
               </h2>
 
               {parentCategory && !isEditing && (
-                <p className="mt-1 text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/55">
-                  Danh mục cha: <strong>{parentCategory.name}</strong>
+                <p className="mt-1 text-sm font-medium text-muted">
+                  {t.common.parentCategory} <strong>{parentCategory.name}</strong>
                 </p>
               )}
             </div>
@@ -496,16 +414,7 @@ export default function AddCategoryModal({
               type="button"
               onClick={handleClose}
               disabled={isSubmitting}
-              className="flex h-10 w-10 items-center justify-center
-              rounded-2xl bg-[#F4E7C5]/70
-              text-[#263B2B]
-              transition-all
-              hover:bg-[#C86B3C]
-              hover:text-[#FFF4D8]
-              active:scale-95
-              disabled:opacity-50
-              dark:bg-[#F4E7C5]/10
-              dark:text-[#F4E7C5]"
+              className="flex h-10 w-10 items-center justify-center rounded-lg bg-subtle text-ink transition-all hover:bg-subtle hover:text-ink disabled:opacity-50"
             >
               <X size={20} />
             </button>
@@ -514,40 +423,34 @@ export default function AddCategoryModal({
           <div className="relative z-10 max-h-[calc(92vh-92px)] overflow-y-auto p-5 space-y-5 custom-scrollbar">
             {/* Preview */}
             <div
-              className="relative overflow-hidden rounded-[2rem]
-              bg-[#263B2B] p-4 text-[#F4E7C5]
-              border border-[#D6B56D]/30"
+              className="relative overflow-hidden rounded-xl bg-primary-soft p-4 text-ink border border-line"
             >
               <div className="relative z-10 flex items-center gap-4">
                 <div
-                  className="flex h-12 w-12 items-center justify-center rounded-2xl"
+                  className="flex h-12 w-12 items-center justify-center rounded-lg"
                   style={{
                     backgroundColor: selectedColor,
                   }}
                 >
-                  <DynamicIcon name={selectedIcon} size={24} color="#FFF4D8" />
+                  <DynamicIcon name={selectedIcon} size={24} color="rgb(var(--on-primary))" />
                 </div>
 
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="truncate text-xl font-black">
-                      {name.trim() || "Tên danh mục"}
+                    <p className="truncate text-xl font-semibold">
+                      {name.trim() || t.common.categoryName}
                     </p>
 
                     <span
-                      className={`rounded-full px-2.5 py-1 text-[9px] font-black uppercase ${
-                        type === EXPENSE_TYPE
-                          ? "bg-[#C86B3C]/25 text-[#FFD8C4]"
-                          : "bg-[#6F8F72]/25 text-[#D5F0D7]"
-                      }`}
+                      className="rounded-full bg-surface px-2.5 py-1 text-xs font-medium text-muted"
                     >
-                      {type === EXPENSE_TYPE ? "Chi tiêu" : "Thu nhập"}
+                      {type === EXPENSE_TYPE ? t.common.expense : t.common.income}
                     </span>
                   </div>
 
                   {parentCategory && (
-                    <p className="mt-1 text-xs font-semibold text-[#F4E7C5]/60">
-                      Thuộc {parentCategory.name}
+                    <p className="mt-1 text-sm font-medium text-muted">
+                      {t.category.partOf} {parentCategory.name}
                     </p>
                   )}
                 </div>
@@ -559,7 +462,7 @@ export default function AddCategoryModal({
               <FieldContainer>
                 <FieldLabel
                   icon={<Sparkles size={13} />}
-                  text="Chọn danh mục mẫu"
+                  text={t.category.chooseATemplateCategory}
                 />
 
                 <select
@@ -568,21 +471,12 @@ export default function AddCategoryModal({
                     handleTemplateChange(Number(event.target.value))
                   }
                   disabled={templatesLoading}
-                  className="mt-2 w-full rounded-2xl
-                  border border-[#D6B56D]/35
-                  bg-[#F4E7C5]/70
-                  px-4 py-3
-                  text-sm font-bold
-                  text-[#263B2B]
-                  outline-none
-                  disabled:opacity-50
-                  dark:bg-[#F4E7C5]/10
-                  dark:text-[#F4E7C5]"
+                  className="mt-2 w-full rounded-lg border border-line bg-subtle px-4 py-3 text-sm font-medium text-ink outline-none disabled:opacity-50"
                 >
                   <option value="">
                     {templatesLoading
-                      ? "Đang tải danh mục mẫu..."
-                      : "Không sử dụng mẫu"}
+                      ? t.category.loadingTemplateCategories
+                      : t.category.doNotUseATemplate}
                   </option>
 
                   {availableTemplates.map((template) => (
@@ -592,49 +486,47 @@ export default function AddCategoryModal({
                   ))}
                 </select>
 
-                <p className="mt-2 px-2 text-[10px] font-semibold text-[#7A6F45]/65 dark:text-[#F4E7C5]/45">
-                  Mẫu chỉ dùng để sao chép tên, biểu tượng, màu, mô tả và mức độ
-                  ưu tiên. Danh mục của bạn vẫn hoàn toàn độc lập.
+                <p className="mt-2 px-2 text-sm font-medium text-muted">
+                  {t.category.aTemplateOnlyFillsInThe}
                 </p>
               </FieldContainer>
             )}
 
             {/* Type */}
             <FieldContainer>
-              <FieldLabel icon={<Layers3 size={13} />} text="Loại danh mục" />
+              <FieldLabel icon={<Layers3 size={13} />} text={t.common.categoryType} />
 
               <div className="mt-3 grid grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => handleTypeChange(EXPENSE_TYPE)}
                   disabled={isEditing || isCreatingChild}
-                  className={`rounded-2xl border p-4 text-xs font-black uppercase transition-all ${
+                  className={`rounded-lg border p-4 text-sm font-medium  transition-all ${
                     type === EXPENSE_TYPE
-                      ? "border-[#C86B3C] bg-[#C86B3C] text-[#FFF4D8]"
-                      : "border-[#D6B56D]/35 bg-[#F4E7C5]/60 text-[#7A6F45]"
+                      ? "border-primary bg-primary text-on-primary"
+                      : "border-line bg-subtle text-muted"
                   } disabled:cursor-not-allowed disabled:opacity-60`}
                 >
-                  Chi tiêu
+                  {t.common.expense}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleTypeChange(INCOME_TYPE)}
                   disabled={isEditing || isCreatingChild}
-                  className={`rounded-2xl border p-4 text-xs font-black uppercase transition-all ${
+                  className={`rounded-lg border p-4 text-sm font-medium  transition-all ${
                     type === INCOME_TYPE
-                      ? "border-[#6F8F72] bg-[#6F8F72] text-[#FFF4D8]"
-                      : "border-[#D6B56D]/35 bg-[#F4E7C5]/60 text-[#7A6F45]"
+                      ? "border-line bg-primary text-on-primary"
+                      : "border-line bg-subtle text-muted"
                   } disabled:cursor-not-allowed disabled:opacity-60`}
                 >
-                  Thu nhập
+                  {t.common.income}
                 </button>
               </div>
 
               {(isEditing || isCreatingChild) && (
-                <p className="mt-2 px-2 text-[10px] font-semibold text-[#7A6F45]/65 dark:text-[#F4E7C5]/45">
-                  Không thể thay đổi loại của danh mục sau khi tạo. Danh mục con
-                  kế thừa loại từ danh mục cha.
+                <p className="mt-2 px-2 text-sm font-medium text-muted">
+                  {t.category.youCannotChangeTheTypeOf}
                 </p>
               )}
             </FieldContainer>
@@ -643,7 +535,7 @@ export default function AddCategoryModal({
               <FieldContainer>
                 <FieldLabel
                   icon={<Layers3 size={13} />}
-                  text="Mức độ ưu tiên chi tiêu"
+                  text={t.common.spendingPriority}
                 />
 
                 <div className="mt-3 grid grid-cols-2 gap-3">
@@ -652,17 +544,17 @@ export default function AddCategoryModal({
                       key={option.value}
                       type="button"
                       onClick={() => setSpendingPriority(option.value)}
-                      className={`rounded-2xl border p-3 text-left transition-all ${
+                      className={`rounded-lg border p-3 text-left transition-all ${
                         spendingPriority === option.value
-                          ? "border-[#C86B3C] bg-[#C86B3C]/12"
-                          : "border-[#D6B56D]/35 bg-[#F4E7C5]/60"
+                          ? "border-primary bg-primary-soft"
+                          : "border-line bg-subtle"
                       }`}
                     >
-                      <p className="text-xs font-black uppercase text-[#263B2B] dark:text-[#F4E7C5]">
+                      <p className="text-sm font-medium text-ink">
                         {option.label}
                       </p>
 
-                      <p className="mt-1 text-[10px] font-semibold text-[#7A6F45]/70 dark:text-[#F4E7C5]/50">
+                      <p className="mt-1 text-sm font-medium text-muted">
                         {option.description}
                       </p>
                     </button>
@@ -670,8 +562,8 @@ export default function AddCategoryModal({
                 </div>
 
                 {isCreatingChild && (
-                  <p className="mt-2 px-2 text-[10px] font-semibold text-[#7A6F45]/65 dark:text-[#F4E7C5]/45">
-                    Mặc định kế thừa mức độ ưu tiên từ danh mục cha.
+                  <p className="mt-2 px-2 text-sm font-medium text-muted">
+                    {t.common.byDefaultThePriorityComesFrom}
                   </p>
                 )}
               </FieldContainer>
@@ -682,23 +574,22 @@ export default function AddCategoryModal({
               <FieldContainer>
                 <FieldLabel
                   icon={<FolderTree size={13} />}
-                  text="Danh mục cha"
+                  text={t.common.parentCategory2}
                 />
 
-                <div className="mt-2 rounded-2xl border border-[#D6B56D]/30 bg-[#F4E7C5]/55 px-4 py-3 dark:bg-[#F4E7C5]/10">
-                  <p className="font-bold text-[#263B2B] dark:text-[#F4E7C5]">
+                <div className="mt-2 rounded-lg border border-line bg-subtle px-4 py-3">
+                  <p className="font-medium text-ink">
                     {parentCategory?.name ??
-                      `Danh mục #${initialData?.parentCategoryId}`}
+                      fillText(t.category.category, initialData?.parentCategoryId)}
                   </p>
 
-                  <p className="mt-1 text-[10px] font-semibold text-[#7A6F45]/65 dark:text-[#F4E7C5]/45">
-                    Không thể chuyển danh mục sang nhóm khác sau khi tạo.
+                  <p className="mt-1 text-sm font-medium text-muted">
+                    {t.common.youCannotMoveACategoryTo}
                   </p>
 
                   {!initialData && parentCategory && (
-                    <p className="mt-2 text-[10px] font-semibold text-[#C86B3C]/80">
-                      Nếu danh mục cha đang có giao dịch trực tiếp, các giao
-                      dịch đó sẽ được chuyển vào danh mục con vừa tạo.
+                    <p className="mt-2 text-sm font-medium text-primary">
+                      {t.category.ifTheParentCategoryAlreadyHas}
                     </p>
                   )}
                 </div>
@@ -707,7 +598,7 @@ export default function AddCategoryModal({
 
             {/* Name */}
             <FieldContainer>
-              <FieldLabel text="Tên danh mục" />
+              <FieldLabel text={t.common.categoryName} />
 
               <input
                 value={name}
@@ -716,27 +607,22 @@ export default function AddCategoryModal({
                   setSelectedTemplateId(null);
                 }}
                 maxLength={100}
-                placeholder="Ví dụ: Ăn uống, mua sắm..."
-                className="mt-1 w-full bg-transparent p-2
-                text-sm font-bold
-                text-[#263B2B]
-                outline-none
-                placeholder:text-[#8B7A4B]/60
-                dark:text-[#F4E7C5]"
+                placeholder={t.category.exampleFoodShopping}
+                className="mt-1 w-full bg-transparent p-2 text-sm font-medium text-ink outline-none placeholder:text-muted"
               />
             </FieldContainer>
 
             {/* Color */}
             <FieldContainer>
               <div className="flex items-center justify-between">
-                <FieldLabel icon={<Palette size={13} />} text="Màu danh mục" />
+                <FieldLabel icon={<Palette size={13} />} text={t.category.categoryColor} />
 
                 <button
                   type="button"
                   onClick={() => setShowPicker((current) => !current)}
-                  className="text-[10px] font-black uppercase tracking-widest text-[#C86B3C]"
+                  className="text-sm font-medium text-primary"
                 >
-                  Tùy chỉnh
+                  {t.common.custom}
                 </button>
               </div>
 
@@ -748,7 +634,7 @@ export default function AddCategoryModal({
                     onClick={() => setSelectedColor(color)}
                     className={`h-9 rounded-xl border-2 transition-all ${
                       selectedColor === color
-                        ? "scale-110 border-[#263B2B] dark:border-[#F4E7C5]"
+                        ? "scale-110 border-primary "
                         : "border-transparent"
                     }`}
                     style={{
@@ -761,10 +647,7 @@ export default function AddCategoryModal({
               {showPicker && (
                 <div
                   ref={pickerRef}
-                  className="mt-4 rounded-[2rem]
-                  border border-[#D6B56D]/40
-                  bg-[#F4E7C5]/70 p-4
-                  dark:bg-[#F4E7C5]/10"
+                  className="mt-4 rounded-xl border border-line bg-subtle p-4"
                 >
                   <HexColorPicker
                     color={selectedColor}
@@ -779,27 +662,19 @@ export default function AddCategoryModal({
 
             {/* Icon */}
             <FieldContainer>
-              <FieldLabel icon={<Tag size={13} />} text="Icon danh mục" />
+              <FieldLabel icon={<Tag size={13} />} text={t.category.categoryIcon} />
 
               <div className="relative mt-3">
                 <Search
                   size={17}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-[#C86B3C]"
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-primary"
                 />
 
                 <input
                   value={searchTerm}
                   onChange={(event) => setSearchTerm(event.target.value)}
-                  placeholder="Tìm icon..."
-                  className="w-full rounded-2xl
-                  border border-[#D6B56D]/45
-                  bg-[#FFF9E8]
-                  py-3 pl-11 pr-4
-                  text-sm font-bold
-                  text-[#263B2B]
-                  outline-none
-                  dark:bg-[#263B2B]/80
-                  dark:text-[#F4E7C5]"
+                  placeholder={t.common.searchIcons}
+                  className="w-full rounded-lg border border-line bg-surface py-3 pl-11 pr-4 text-sm font-medium text-ink outline-none"
                 />
               </div>
 
@@ -814,15 +689,15 @@ export default function AddCategoryModal({
                       onClick={() => setSelectedIcon(icon)}
                       className={`flex h-11 items-center justify-center rounded-xl border transition-all ${
                         selected
-                          ? "border-[#263B2B] bg-[#263B2B]"
-                          : "border-[#D6B56D]/35 bg-[#F4E7C5]/55"
+                          ? "border-primary bg-primary"
+                          : "border-line bg-subtle"
                       }`}
                       title={icon}
                     >
                       <DynamicIcon
                         name={icon}
                         size={19}
-                        color={selected ? "#FFF4D8" : selectedColor}
+                        color={selected ? "rgb(var(--on-primary))" : "rgb(var(--ink))"}
                       />
                     </button>
                   );
@@ -832,25 +707,18 @@ export default function AddCategoryModal({
 
             {/* Description */}
             <FieldContainer>
-              <FieldLabel icon={<FileText size={13} />} text="Mô tả" />
+              <FieldLabel icon={<FileText size={13} />} text={t.common.description} />
 
               <textarea
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 rows={3}
                 maxLength={500}
-                placeholder="Mô tả ngắn về danh mục..."
-                className="mt-3 w-full resize-none rounded-2xl
-                border border-[#D6B56D]/35
-                bg-[#F4E7C5]/70 p-4
-                text-sm font-semibold
-                text-[#263B2B]
-                outline-none
-                dark:bg-[#F4E7C5]/10
-                dark:text-[#F4E7C5]"
+                placeholder={t.category.shortDescriptionOfTheCategory}
+                className="mt-3 w-full resize-none rounded-lg border border-line bg-subtle p-4 text-sm font-normal text-ink outline-none"
               />
 
-              <p className="mt-1 text-right text-[10px] font-semibold text-[#7A6F45]/60">
+              <p className="mt-1 text-right text-sm font-medium text-muted">
                 {description.length}/500
               </p>
             </FieldContainer>
@@ -859,16 +727,7 @@ export default function AddCategoryModal({
               type="button"
               onClick={() => void handleSubmit()}
               disabled={isSubmitting}
-              className="flex w-full items-center justify-center gap-2
-              rounded-[2rem]
-              bg-[#C86B3C] py-4
-              text-xs font-black uppercase tracking-widest
-              text-[#FFF4D8]
-              transition-all
-              hover:bg-[#9F4D2E]
-              active:scale-95
-              disabled:cursor-not-allowed
-              disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-4 text-sm font-medium text-on-primary transition-all hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Plus size={17} strokeWidth={3} />
 
@@ -879,34 +738,4 @@ export default function AddCategoryModal({
       </div>
     </ModalPortal>
   );
-}
-
-function FieldContainer({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      className="rounded-[2rem]
-      border border-[#D6B56D]/45
-      bg-[#FFF9E8] p-4
-      dark:border-[#F4E7C5]/10
-      dark:bg-[#263B2B]/80"
-    >
-      {children}
-    </div>
-  );
-}
-
-function FieldLabel({ text, icon }: { text: string; icon?: React.ReactNode }) {
-  return (
-    <label className="ml-2 flex items-center gap-2 text-[10px] font-black uppercase tracking-wider text-[#6F8F72] dark:text-[#D6B56D]">
-      {icon}
-      {text}
-    </label>
-  );
-}
-
-function flattenTemplates(templates: CategoryTemplate[]): CategoryTemplate[] {
-  return templates.flatMap((template) => [
-    template,
-    ...flattenTemplates(template.children ?? []),
-  ]);
 }

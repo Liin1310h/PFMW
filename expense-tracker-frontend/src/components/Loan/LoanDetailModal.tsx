@@ -1,3 +1,5 @@
+import { useTranslation } from "../../hook/useTranslation";
+import { getT } from "../../utils/i18n";
 import { useMemo, useState } from "react";
 import {
   X,
@@ -27,6 +29,7 @@ import {
   RepaymentScheduleStatus,
 } from "../../types/enum";
 import ModalPortal from "../Base/ModalPortal";
+import { formatDay } from "../../utils/formatDate";
 
 interface LoanDetailModalProps {
   loan: LoanResponse | null;
@@ -40,7 +43,7 @@ function formatDate(value?: string | null) {
 
   if (Number.isNaN(date.getTime())) return "--";
 
-  return date.toLocaleDateString("vi-VN");
+  return formatDay(date);
 }
 
 function getUnpaidAmount(schedule: RepaymentScheduleResponse) {
@@ -54,11 +57,11 @@ function getPaidTotal(schedule: RepaymentScheduleResponse) {
 function getInterestUnitLabel(value: number) {
   switch (value) {
     case InterestUnit.PercentPerYear:
-      return "% / năm";
+      return getT().loan.year2;
     case InterestUnit.PercentPerMonth:
-      return "% / tháng";
+      return getT().loan.month2;
     case InterestUnit.PercentPerDay:
-      return "% / ngày";
+      return getT().loan.day2;
     default:
       return "%";
   }
@@ -67,11 +70,11 @@ function getInterestUnitLabel(value: number) {
 function getDurationUnitLabel(value: number) {
   switch (value) {
     case DurationUnit.Day:
-      return "ngày";
+      return getT().common.days;
     case DurationUnit.Month:
-      return "tháng";
+      return getT().common.months;
     case DurationUnit.Year:
-      return "năm";
+      return getT().common.years;
     default:
       return "";
   }
@@ -80,17 +83,17 @@ function getDurationUnitLabel(value: number) {
 function getRepaymentMethodLabel(value: number) {
   switch (value) {
     case RepaymentMethod.NoInterest:
-      return "Không lãi";
+      return getT().common.interestFree;
     case RepaymentMethod.SinglePayment:
-      return "Trả một lần cuối kỳ";
+      return getT().common.repayOnceAtTheEnd;
     case RepaymentMethod.FlatRateInstallment:
-      return "Trả góp lãi phẳng";
+      return getT().common.instalmentsFlatInterest;
     case RepaymentMethod.EqualPrincipal:
-      return "Gốc đều, lãi giảm dần";
+      return getT().loan.equalPrincipalDecreasingInterest;
     case RepaymentMethod.EqualPayment:
-      return "Trả góp đều";
+      return getT().loan.equalInstalments;
     case RepaymentMethod.InterestOnly:
-      return "Trả lãi định kỳ, cuối kỳ trả gốc";
+      return getT().loan.regularInterestPrincipalAtTheEnd;
     default:
       return "--";
   }
@@ -99,11 +102,11 @@ function getRepaymentMethodLabel(value: number) {
 function getPrepaymentPolicyLabel(value: number) {
   switch (value) {
     case PrepaymentPolicy.NotAllowed:
-      return "Không cho trả trước";
+      return getT().loan.noPrepayment;
     case PrepaymentPolicy.AllowWithoutRecalculation:
-      return "Cho trả trước, không tính lại lịch";
+      return getT().loan.prepaymentAllowedScheduleNotRecalculated;
     case PrepaymentPolicy.AllowAndRecalculateSchedule:
-      return "Cho trả trước và tính lại lịch";
+      return getT().loan.prepaymentAllowedScheduleRecalculated;
     default:
       return "--";
   }
@@ -112,13 +115,13 @@ function getPrepaymentPolicyLabel(value: number) {
 function getLoanStatusLabel(value: number) {
   switch (value) {
     case LoanStatus.Active:
-      return "Đang hoạt động";
+      return getT().common.active;
     case LoanStatus.Completed:
-      return "Đã tất toán";
+      return getT().loan.paidOff;
     case LoanStatus.Overdue:
-      return "Quá hạn";
+      return getT().common.overdue;
     case LoanStatus.Cancelled:
-      return "Đã hủy";
+      return getT().common.cancelled;
     default:
       return "--";
   }
@@ -127,13 +130,13 @@ function getLoanStatusLabel(value: number) {
 function getLoanStatusClass(value: number) {
   switch (value) {
     case LoanStatus.Completed:
-      return "text-[#6F8F72]";
+      return "text-muted";
     case LoanStatus.Overdue:
-      return "text-[#C86B3C]";
+      return "text-primary";
     case LoanStatus.Cancelled:
-      return "text-[#7A6F45] dark:text-[#F4E7C5]/60";
+      return "text-muted ";
     default:
-      return "text-[#C86B3C]";
+      return "text-primary";
   }
 }
 
@@ -141,6 +144,7 @@ export default function LoanDetailModal({
   loan,
   onClose,
 }: LoanDetailModalProps) {
+  const { t } = useTranslation();
   const [showSchedule, setShowSchedule] = useState(false);
 
   const schedules = useMemo(() => {
@@ -204,34 +208,28 @@ export default function LoanDetailModal({
   const nextPayment = unpaidSchedules[0] ?? null;
 
   return (
-    <ModalPortal>
-      <div className="fixed inset-0 z-[1000] bg-[#FFF9E8]/85 dark:bg-[#263B2B]/75 backdrop-blur-md flex items-center justify-center p-4">
-        <div className="relative w-full max-w-xl max-h-[88vh] overflow-hidden bg-[#FFF9E8] dark:bg-[#263B2B] border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10 rounded-[2rem] shadow-[0_30px_90px_rgba(0,0,0,0.38)] flex flex-col">
-          <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/16 blur-3xl" />
+    <ModalPortal onClose={onClose}>
+      <div className="fixed inset-0 z-[1000] bg-scrim flex items-center justify-center p-4">
+        <div className="relative w-full max-w-xl max-h-[88vh] overflow-hidden bg-surface border border-line rounded-xl shadow-overlay flex flex-col">
 
           <div className="px-6 space-y-2 my-2">
-            <h2 className="text-2xl font-black text-[#263B2B] dark:text-[#F4E7C5]">
-              Chi tiết khoản vay
+            <h2 className="text-2xl font-semibold text-ink">
+              {t.loan.loanDetails}
             </h2>
 
-            <p className="text-sm font-bold text-[#7A6F45] dark:text-[#F4E7C5]/60">
+            <p className="text-sm font-medium text-muted">
               {loan.counterPartyName}
             </p>
 
-            <p className="text-[11px] font-black uppercase tracking-wider text-[#C86B3C]">
-              {loan.isLending ? "Khoản cho vay" : "Khoản đi vay"}
+            <p className="text-sm font-medium text-primary">
+              {loan.isLending ? t.loan.moneyLent : t.loan.moneyBorrowed}
             </p>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="absolute top-4 right-4 z-20 p-2 rounded-xl
-            text-[#7A6F45] hover:text-[#FFF4D8]
-            hover:bg-[#C86B3C]
-            dark:text-[#F4E7C5] dark:hover:bg-[#C86B3C]
-            transition active:scale-95"
+            className="absolute top-4 right-4 z-20 p-2 rounded-xl text-muted hover:bg-subtle hover:text-ink transition"
           >
             <X size={18} />
           </button>
@@ -239,66 +237,60 @@ export default function LoanDetailModal({
           <div className="relative z-10 flex-1 overflow-y-auto px-4 py-2 custom-scrollbar">
             <div className="grid grid-cols-2 gap-3 mb-4">
               <div
-                className="relative overflow-hidden rounded-2xl
-                bg-[#FFF4D8]/80 dark:bg-[#F4E7C5]/10
-                border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-                p-3.5"
+                className="relative overflow-hidden rounded-lg bg-surface border border-line p-3.5"
               >
                 <div className="flex items-center gap-2 mb-2">
-                  <div className="w-8 h-8 rounded-xl bg-[#6F8F72]/15 flex items-center justify-center">
-                    <CircleDollarSign size={16} className="text-[#6F8F72]" />
+                  <div className="w-8 h-8 rounded-xl bg-primary-soft flex items-center justify-center">
+                    <CircleDollarSign size={16} className="text-muted" />
                   </div>
 
-                  <p className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
-                    Đã trả
+                  <p className="text-sm font-medium text-muted">
+                    {loan.isLending ? t.loan.collected : t.loan.paid}
                   </p>
                 </div>
 
-                <p className="text-lg font-black text-[#6F8F72]">
+                <p className="text-lg font-semibold text-muted">
                   {formatMoney(totalPaidAmount, loanCurrency)}
                 </p>
 
-                <p className="mt-1 text-[10px] font-bold text-[#7A6F45] dark:text-[#F4E7C5]/60">
-                  Gốc đã trả: {formatMoney(paidPrincipalAmount, loanCurrency)}
+                <p className="mt-1 text-sm font-medium text-muted">
+                  {t.loan.principal2} {loan.isLending ? t.loan.collected2 : t.loan.paid2}: {formatMoney(paidPrincipalAmount, loanCurrency)}
                 </p>
               </div>
 
               <div
-                className="relative overflow-hidden rounded-2xl
-                bg-[#FFF4D8]/80 dark:bg-[#F4E7C5]/10
-                border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-                p-3.5"
+                className="relative overflow-hidden rounded-lg bg-surface border border-line p-3.5"
               >
                 <div className="flex items-center gap-2 mb-2">
-                  <div className="w-8 h-8 rounded-xl bg-[#C86B3C]/15 flex items-center justify-center">
-                    <Wallet size={16} className="text-[#C86B3C]" />
+                  <div className="w-8 h-8 rounded-xl bg-primary-soft flex items-center justify-center">
+                    <Wallet size={16} className="text-primary" />
                   </div>
 
-                  <p className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
-                    Còn lại
+                  <p className="text-sm font-medium text-muted">
+                    {t.loan.remaining}
                   </p>
                 </div>
 
-                <p className="text-lg font-black text-[#C86B3C]">
+                <p className="text-lg font-semibold text-primary">
                   {formatMoney(totalUnpaidAmount, loanCurrency)}
                 </p>
 
-                <p className="mt-1 text-[10px] font-bold text-[#7A6F45] dark:text-[#F4E7C5]/60">
-                  Gốc còn lại:{" "}
+                <p className="mt-1 text-sm font-medium text-muted">
+                  {t.loan.principalLeft}{" "}
                   {formatMoney(remainingPrincipalAmount, loanCurrency)}
                 </p>
               </div>
             </div>
 
             <div className="mb-4">
-              <div className="flex justify-between text-xs font-black text-[#6F8F72] dark:text-[#D6B56D] mb-2 uppercase tracking-wider">
-                <span>Tiến độ trả gốc</span>
+              <div className="flex justify-between text-sm font-medium text-muted mb-2">
+                <span>{t.loan.share} {loan.isLending ? t.loan.collected2 : t.loan.paid2} {t.loan.ofPrincipal}</span>
                 <span>{percent.toFixed(0)}%</span>
               </div>
 
-              <div className="h-3 bg-[#F4E7C5] dark:bg-[#F4E7C5]/10 rounded-full overflow-hidden border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10">
+              <div className="h-3 bg-subtle rounded-full overflow-hidden border border-line">
                 <div
-                  className="h-full bg-[#6F8F72] transition-all duration-700"
+                  className="h-full bg-primary transition-all duration-700"
                   style={{ width: `${Math.min(Math.max(percent, 0), 100)}%` }}
                 />
               </div>
@@ -306,32 +298,29 @@ export default function LoanDetailModal({
 
             {nextPayment && (
               <div
-                className="p-4 bg-[#263B2B] text-[#F4E7C5]
-                rounded-2xl mb-4
-                border border-[#D6B56D]/25
-                shadow-[0_18px_45px_rgba(38,59,43,0.18)]"
+                className="p-4 bg-primary-soft text-ink rounded-lg mb-4 border border-line"
               >
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <p className="text-[10px] text-[#D6B56D] font-black uppercase tracking-widest">
-                      Kỳ tiếp theo
+                    <p className="text-xs text-muted font-semibold">
+                      {t.loan.nextInstalment}
                     </p>
 
-                    <p className="font-black text-sm text-[#FFF4D8] mt-1">
-                      Kỳ {nextPayment.period}
+                    <p className="mt-1 text-sm font-semibold">
+                      {t.loan.instalment} {nextPayment.period}
                     </p>
 
-                    <p className="text-[11px] text-[#F4E7C5]/70 font-bold mt-1">
-                      Hạn: {formatDate(nextPayment.dueDate)}
+                    <p className="text-xs text-muted font-medium mt-1">
+                      {t.loan.due2} {formatDate(nextPayment.dueDate)}
                     </p>
                   </div>
 
                   <div className="text-right">
-                    <p className="text-[10px] text-[#D6B56D] font-black uppercase tracking-widest">
-                      Cần trả
+                    <p className="text-xs text-muted font-semibold">
+                      {loan.isLending ? t.loan.toCollect : t.loan.toPay}
                     </p>
 
-                    <p className="font-black text-[#6F8F72] mt-1">
+                    <p className="mt-1 text-lg font-semibold">
                       {formatMoney(getUnpaidAmount(nextPayment), loanCurrency)}
                     </p>
                   </div>
@@ -340,107 +329,104 @@ export default function LoanDetailModal({
             )}
 
             <div
-              className="text-xs text-[#7A6F45] dark:text-[#F4E7C5]/65
-              space-y-2.5 mb-4
-              bg-[#FFF4D8]/65 dark:bg-[#F4E7C5]/10
-              border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-              rounded-2xl p-4"
+              className="text-sm text-muted space-y-2.5 mb-4 bg-surface border border-line rounded-lg p-4"
             >
               <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2 font-bold">
-                  <CircleDollarSign size={14} className="text-[#6F8F72]" />
-                  Gốc ban đầu
+                <span className="flex items-center gap-2 font-medium">
+                  <CircleDollarSign size={14} className="text-muted" />
+                  {t.loan.originalPrincipal}
                 </span>
 
-                <b className="text-[#263B2B] dark:text-[#F4E7C5]">
+                <b className="text-ink">
                   {formatMoney(principalAmount, loanCurrency)}
                 </b>
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2 font-bold">
-                  <Percent size={14} className="text-[#C86B3C]" />
-                  Lãi suất
+                <span className="flex items-center gap-2 font-medium">
+                  <Percent size={14} className="text-primary" />
+                  {t.loan.interestRate2}
                 </span>
 
-                <b className="text-[#263B2B] dark:text-[#F4E7C5]">
-                  {loan.interestRate}% {getInterestUnitLabel(loan.interestUnit)}
+                <b className="text-ink">
+                  {loan.interestRate}
+                  {getInterestUnitLabel(loan.interestUnit)}
                 </b>
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2 font-bold">
-                  <Clock3 size={14} className="text-[#C86B3C]" />
-                  Kỳ hạn
+                <span className="flex items-center gap-2 font-medium">
+                  <Clock3 size={14} className="text-primary" />
+                  {t.loan.term2}
                 </span>
 
-                <b className="text-[#263B2B] dark:text-[#F4E7C5]">
+                <b className="text-ink">
                   {loan.duration} {getDurationUnitLabel(loan.durationUnit)}
                 </b>
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2 font-bold">
-                  <CalendarDays size={14} className="text-[#6F8F72]" />
-                  Bắt đầu
+                <span className="flex items-center gap-2 font-medium">
+                  <CalendarDays size={14} className="text-muted" />
+                  {t.loan.start}
                 </span>
 
-                <b className="text-[#263B2B] dark:text-[#F4E7C5]">
+                <b className="text-ink">
                   {formatDate(loan.startDate)}
                 </b>
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2 font-bold">
-                  <CalendarDays size={14} className="text-[#C86B3C]" />
-                  Đáo hạn
+                <span className="flex items-center gap-2 font-medium">
+                  <CalendarDays size={14} className="text-primary" />
+                  {t.loan.dueDate2}
                 </span>
 
-                <b className="text-[#263B2B] dark:text-[#F4E7C5]">
+                <b className="text-ink">
                   {formatDate(loan.dueDate)}
                 </b>
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2 font-bold">
-                  <BadgeInfo size={14} className="text-[#6F8F72]" />
-                  Phương thức trả nợ
+                <span className="flex items-center gap-2 font-medium">
+                  <BadgeInfo size={14} className="text-muted" />
+                  {t.common.repaymentMethod}
                 </span>
 
-                <b className="text-[#263B2B] dark:text-[#F4E7C5] text-right">
+                <b className="text-ink text-right">
                   {getRepaymentMethodLabel(loan.repaymentMethod)}
                 </b>
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2 font-bold">
-                  <ShieldCheck size={14} className="text-[#C86B3C]" />
-                  Trả trước hạn
+                <span className="flex items-center gap-2 font-medium">
+                  <ShieldCheck size={14} className="text-primary" />
+                  {t.loan.prepayment}
                 </span>
 
-                <b className="text-[#263B2B] dark:text-[#F4E7C5] text-right">
+                <b className="text-ink text-right">
                   {getPrepaymentPolicyLabel(loan.prepaymentPolicy)}
                 </b>
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="font-bold">Tổng lãi dự kiến</span>
+                <span className="font-medium">{t.loan.totalExpectedInterest}</span>
 
-                <b className="text-[#263B2B] dark:text-[#F4E7C5]">
+                <b className="text-ink">
                   {formatMoney(totalInterestAmount, loanCurrency)}
                 </b>
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="font-bold">Phí / phạt</span>
+                <span className="font-medium">{t.loan.feesPenalties}</span>
 
-                <b className="text-[#263B2B] dark:text-[#F4E7C5]">
+                <b className="text-ink">
                   {formatMoney(totalFeePenaltyAmount, loanCurrency)}
                 </b>
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="font-bold">Trạng thái</span>
+                <span className="font-medium">{t.common.status}</span>
 
                 <b className={getLoanStatusClass(loan.status)}>
                   {getLoanStatusLabel(loan.status)}
@@ -449,18 +435,18 @@ export default function LoanDetailModal({
 
               {loan.paymentDayOfMonth && (
                 <div className="flex items-center justify-between gap-3">
-                  <span className="font-bold">Ngày trả hằng tháng</span>
+                  <span className="font-medium">{t.loan.monthlyPaymentDay}</span>
 
-                  <b className="text-[#263B2B] dark:text-[#F4E7C5]">
-                    Ngày {loan.paymentDayOfMonth}
+                  <b className="text-ink">
+                    {t.dashboard.day} {loan.paymentDayOfMonth}
                   </b>
                 </div>
               )}
 
               {loan.note && (
-                <div className="pt-2 border-t border-[#D6B56D]/35 dark:border-[#F4E7C5]/10">
-                  <p className="font-bold mb-1">Ghi chú</p>
-                  <p className="text-[#263B2B] dark:text-[#F4E7C5] font-semibold leading-relaxed">
+                <div className="pt-2 border-t border-line">
+                  <p className="font-medium mb-1">{t.common.note}</p>
+                  <p className="text-ink font-normal leading-relaxed">
                     {loan.note}
                   </p>
                 </div>
@@ -468,26 +454,20 @@ export default function LoanDetailModal({
             </div>
 
             {!canShowSchedule && (
-              <div className="mb-5 rounded-xl bg-[#D6B56D]/18 dark:bg-[#D6B56D]/15 border border-[#D6B56D]/35 px-4 py-3 text-sm font-semibold text-[#9F7A2F] dark:text-[#D6B56D]">
-                Khoản vay chưa có lịch trả nợ.
+              <div className="mb-5 rounded-xl bg-subtle border border-line px-4 py-3 text-sm font-normal text-muted">
+                {t.loan.thisLoanHasNoRepaymentSchedule}
               </div>
             )}
           </div>
 
-          <div className="relative z-10 p-4 bg-[#FFF9E8]/95 dark:bg-[#263B2B]/95 border-t border-[#D6B56D]/35 dark:border-[#F4E7C5]/10">
+          <div className="relative z-10 p-4 bg-surface border-t border-line">
             <button
               type="button"
               onClick={() => setShowSchedule(true)}
               disabled={!canShowSchedule}
-              className="w-full py-4 rounded-2xl
-              bg-[#C86B3C] hover:bg-[#9F4D2E]
-              text-[#FFF4D8]
-              font-black text-xs uppercase tracking-widest
-              shadow-[0_18px_45px_rgba(200,107,60,0.22)]
-              disabled:opacity-50 disabled:cursor-not-allowed
-              transition-all active:scale-95"
+              className="w-full py-4 rounded-lg bg-primary hover:bg-primary-strong text-on-primary font-semibold text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-all"
             >
-              Xem lịch trả nợ
+              {t.loan.viewRepaymentSchedule}
             </button>
           </div>
         </div>

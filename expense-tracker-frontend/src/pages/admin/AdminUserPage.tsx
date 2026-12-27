@@ -1,3 +1,5 @@
+import { useTranslation } from "../../hook/useTranslation";
+import IconButton from "../../components/Base/IconButton";
 import { useEffect, useState } from "react";
 import {
   Shield,
@@ -22,13 +24,15 @@ import {
   updateAdminUserStatus,
 } from "../../services/admin/adminUserService";
 import AdminUserDetailModal from "../../components/Admin/AdminUserDetailModal";
+import { formatDay } from "../../utils/formatDate";
 
 function formatDate(value?: string | null) {
   if (!value) return "--";
-  return new Date(value).toLocaleDateString("vi-VN");
+  return formatDay(value);
 }
 
 export default function AdminUsersPage() {
+  const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | "Admin" | "User">("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "locked">(
@@ -78,7 +82,7 @@ export default function AdminUsersPage() {
       setTotalPages(res.totalPages || 1);
     } catch (error) {
       console.error(error);
-      toast.error("Không tải được danh sách user");
+      toast.error(t.admin.couldNotLoadTheUsers);
     } finally {
       setLoading(false);
     }
@@ -100,11 +104,11 @@ export default function AdminUsersPage() {
         isActive: !user.isActive,
       });
 
-      toast.success("Cập nhật trạng thái thành công");
+      toast.success(t.admin.statusUpdated);
       fetchUsers(page);
     } catch (error) {
       console.error(error);
-      toast.error("Không cập nhật được trạng thái");
+      toast.error(t.admin.couldNotUpdateTheStatus);
     } finally {
       setActionLoadingId(null);
     }
@@ -118,11 +122,11 @@ export default function AdminUsersPage() {
         role: user.role === "Admin" ? "User" : "Admin",
       });
 
-      toast.success("Cập nhật role thành công");
+      toast.success(t.admin.roleUpdated);
       fetchUsers(page);
     } catch (error) {
       console.error(error);
-      toast.error("Không cập nhật được role");
+      toast.error(t.admin.couldNotUpdateTheRole);
     } finally {
       setActionLoadingId(null);
     }
@@ -134,29 +138,19 @@ export default function AdminUsersPage() {
         <div className="space-y-5">
           {/* Tools */}
           <div className="relative overflow-hidden">
-            <div className="pointer-events-none absolute -top-16 -right-12 h-40 w-40 rounded-full bg-[#D6B56D]/16 blur-3xl" />
 
             <div className="relative z-10 grid grid-cols-1 xl:grid-cols-[1.5fr_.7fr_.7fr_.9fr_.5fr] gap-3">
               <div className="relative">
                 <Search
                   size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-[#6F8F72] dark:text-[#D6B56D]"
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-muted"
                 />
 
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search user by name or email"
-                  className="w-full pl-11 pr-4 py-3 rounded-2xl
-                  bg-[#FFF4D8]/75 dark:bg-[#F4E7C5]/10
-                  border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-                  outline-none
-                  text-[#263B2B] dark:text-[#F4E7C5]
-                  placeholder:text-[#8B7A4B]/60 dark:placeholder:text-[#F4E7C5]/35
-                  font-bold
-                  focus:ring-2 focus:ring-[#C86B3C]/25
-                  focus:border-[#C86B3C]/50
-                  transition-all"
+                  placeholder={t.admin.searchByNameOrEmail}
+                  className="field pl-11"
                 />
               </div>
 
@@ -165,9 +159,9 @@ export default function AdminUsersPage() {
                 onChange={(e) =>
                   setRoleFilter(e.target.value as "all" | "Admin" | "User")
                 }
-                className="px-4 py-3 rounded-2xl bg-[#FFF4D8]/75 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 text-sm font-black text-[#263B2B] dark:text-[#F4E7C5] outline-none"
+                className="field"
               >
-                <option value="all">All roles</option>
+                <option value="all">{t.admin.allRoles}</option>
                 <option value="Admin">Admin</option>
                 <option value="User">User</option>
               </select>
@@ -177,11 +171,11 @@ export default function AdminUsersPage() {
                 onChange={(e) =>
                   setStatusFilter(e.target.value as "all" | "active" | "locked")
                 }
-                className="px-4 py-3 rounded-2xl bg-[#FFF4D8]/75 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 text-sm font-black text-[#263B2B] dark:text-[#F4E7C5] outline-none"
+                className="field"
               >
-                <option value="all">All status</option>
-                <option value="active">Active</option>
-                <option value="locked">Locked</option>
+                <option value="all">{t.admin.allStatuses}</option>
+                <option value="active">{t.common.active}</option>
+                <option value="locked">{t.admin.locked}</option>
               </select>
 
               <select
@@ -189,14 +183,14 @@ export default function AdminUsersPage() {
                 onChange={(e) =>
                   setSortBy(e.target.value as AdminUserQueryDto["sortBy"])
                 }
-                className="px-4 py-3 rounded-2xl bg-[#FFF4D8]/75 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 text-sm font-black text-[#263B2B] dark:text-[#F4E7C5] outline-none"
+                className="field"
               >
-                <option value="createdAt">Created date</option>
-                <option value="lastLoginAt">Last login</option>
-                <option value="transactionCount">Transactions</option>
-                <option value="accountCount">Accounts</option>
-                <option value="loanCount">Loans</option>
-                <option value="fullName">Full name</option>
+                <option value="createdAt">{t.admin.created}</option>
+                <option value="lastLoginAt">{t.admin.lastSignIn}</option>
+                <option value="transactionCount">{t.common.transactions2}</option>
+                <option value="accountCount">{t.admin.numberOfAccounts}</option>
+                <option value="loanCount">{t.admin.numberOfLoans}</option>
+                <option value="fullName">{t.admin.fullName}</option>
                 <option value="email">Email</option>
               </select>
 
@@ -204,85 +198,67 @@ export default function AdminUsersPage() {
                 onClick={() =>
                   setSortDirection(sortDirection === "asc" ? "desc" : "asc")
                 }
-                className="px-4 py-3 rounded-2xl
-                bg-[#C86B3C] hover:bg-[#9F4D2E]
-                text-[#FFF4D8]
-                font-black text-xs uppercase tracking-widest
-                transition-all active:scale-95"
+                className="btn-secondary"
               >
-                {sortDirection === "asc" ? "ASC" : "DESC"}
+                {sortDirection === "asc" ? t.admin.ascending : t.admin.descending}
               </button>
             </div>
           </div>
 
           {loading ? (
-            <LayoutSkeleton />
+            <LayoutSkeleton bare />
           ) : (
             <div
-              className="relative overflow-hidden rounded-[2rem]
-              border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-              shadow-[0_18px_45px_rgba(38,59,43,0.08)]"
+              className="relative overflow-hidden rounded-xl border border-line bg-surface"
             >
               <div
-                className="relative z-10 hidden lg:grid
-                grid-cols-[1.2fr_1fr_.7fr_.7fr_.7fr_.7fr_1fr]
-                gap-4 px-5 py-4
-                text-[11px] uppercase tracking-widest
-                text-[#6F8F72] dark:text-[#D6B56D]
-                font-black
-                border-b border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-                bg-[#F4E7C5]/65 dark:bg-[#1F2E24]"
+                className="relative z-10 hidden lg:grid grid-cols-[1.2fr_1fr_.7fr_.7fr_.7fr_.7fr_1fr] gap-4 px-5 py-4 text-xs text-muted font-semibold border-b border-line bg-subtle"
               >
-                <span>User</span>
-                <span>Stats</span>
-                <span>Role</span>
-                <span>Status</span>
-                <span>Created</span>
-                <span>Last Login</span>
-                <span className="text-right">Actions</span>
+                <span>{t.admin.users}</span>
+                <span>{t.admin.active}</span>
+                <span>{t.admin.role}</span>
+                <span>{t.common.status}</span>
+                <span>{t.admin.created}</span>
+                <span>{t.admin.signedIn}</span>
+                <span className="text-right">{t.admin.actions}</span>
               </div>
 
-              <div className="relative z-10 divide-y divide-[#D6B56D]/30 dark:divide-[#F4E7C5]/10">
+              <div className="relative z-10 divide-y divide-line">
                 {users.map((user) => (
                   <div
                     key={user.id}
-                    className="px-4 lg:px-5 py-4
-                    hover:bg-[#F4E7C5]/50 dark:hover:bg-[#F4E7C5]/10
-                    transition-colors"
+                    className="px-4 lg:px-5 py-4 hover:bg-subtle transition-colors"
                   >
                     {/* Desktop */}
                     <div
-                      className="hidden lg:grid
-                      grid-cols-[1.2fr_1fr_.7fr_.7fr_.7fr_.7fr_1fr]
-                      gap-4 items-center"
+                      className="hidden lg:grid grid-cols-[1.2fr_1fr_.7fr_.7fr_.7fr_.7fr_1fr] gap-4 items-center"
                     >
                       <div className="min-w-0">
-                        <p className="font-black text-sm text-[#263B2B] dark:text-[#F4E7C5] truncate">
+                        <p className="font-semibold text-sm text-ink truncate">
                           {user.fullName}
                         </p>
 
-                        <p className="text-sm text-[#7A6F45] dark:text-[#F4E7C5]/60 truncate">
+                        <p className="text-sm text-muted truncate">
                           {user.email}
                         </p>
                       </div>
 
                       <div className="text-sm">
-                        <p className="font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                          {user.transactionCount} tx • {user.accountCount} acc
+                        <p className="font-semibold text-ink">
+                          {user.transactionCount} {t.admin.transactions}
                         </p>
 
-                        <p className="text-[#7A6F45] dark:text-[#F4E7C5]/60 font-semibold">
-                          {user.budgetCount} budgets • {user.loanCount} loans
+                        <p className="text-muted font-normal">
+                          {user.accountCount} {t.admin.accounts} {user.loanCount} {t.admin.loans}
                         </p>
                       </div>
 
                       <div>
                         <span
-                          className={`inline-flex px-3 py-1 rounded-full text-xs font-black ${
+                          className={`inline-flex px-3 py-1 rounded-full text-xs font-semibold ${
                             user.role === "Admin"
-                              ? "bg-[#5F8A8B]/14 text-[#5F8A8B] dark:bg-[#5F8A8B]/24"
-                              : "bg-[#F4E7C5]/80 text-[#7A6F45] dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]/70"
+                              ? "bg-primary-soft text-muted "
+                              : "bg-subtle text-muted  "
                           }`}
                         >
                           {user.role}
@@ -291,29 +267,29 @@ export default function AdminUsersPage() {
 
                       <div>
                         <span
-                          className={`inline-flex px-3 py-1 rounded-full text-xs font-black ${
+                          className={`inline-flex px-3 py-1 rounded-full text-xs font-semibold ${
                             user.isActive
-                              ? "bg-[#6F8F72]/15 text-[#6F8F72] dark:bg-[#6F8F72]/25"
-                              : "bg-[#C86B3C]/14 text-[#C86B3C] dark:bg-[#C86B3C]/22"
+                              ? "bg-primary-soft text-muted "
+                              : "bg-danger-soft text-danger"
                           }`}
                         >
-                          {user.isActive ? "Active" : "Locked"}
+                          {user.isActive ? t.admin.active : t.admin.locked}
                         </span>
                       </div>
 
-                      <div className="text-sm text-[#7A6F45] dark:text-[#F4E7C5]/60 font-bold">
+                      <div className="text-sm text-muted font-medium">
                         {formatDate(user.createdAt)}
                       </div>
 
-                      <div className="text-sm text-[#7A6F45] dark:text-[#F4E7C5]/60 font-bold">
+                      <div className="text-sm text-muted font-medium">
                         {formatDate(user.lastLoginAt)}
                       </div>
 
                       <div className="flex justify-end gap-2">
                         <button
                           onClick={() => setSelectedUserId(user.id)}
-                          title="Xem chi tiết"
-                          className="p-2 rounded-xl text-[#6F8F72] hover:bg-[#6F8F72] hover:text-[#FFF4D8] transition-all active:scale-95"
+                          title={t.account.viewDetails}
+                          className="p-2 rounded-xl text-muted hover:bg-subtle hover:text-ink transition-all"
                         >
                           <Eye size={16} />
                         </button>
@@ -321,7 +297,7 @@ export default function AdminUsersPage() {
                         <button
                           onClick={() => handleToggleRole(user)}
                           disabled={actionLoadingId === user.id}
-                          className="p-2 rounded-xl text-[#5F8A8B] hover:bg-[#5F8A8B] hover:text-[#FFF4D8] disabled:opacity-50 transition-all active:scale-95"
+                          className="p-2 rounded-xl text-muted hover:bg-subtle hover:text-ink disabled:opacity-50 transition-all"
                         >
                           {user.role === "Admin" ? (
                             <ShieldCheck size={16} />
@@ -336,12 +312,10 @@ export default function AdminUsersPage() {
                           disabled={actionLoadingId === user.id}
                           title={
                             user.isActive
-                              ? "Khóa tài khoản"
-                              : "Mở khóa tài khoản"
+                              ? t.admin.lockAccount
+                              : t.admin.unlockAccount
                           }
-                          className="p-2 rounded-xl text-[#C86B3C]
-                          hover:bg-[#C86B3C] hover:text-[#FFF4D8]
-                          disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="p-2 rounded-xl text-muted hover:bg-subtle hover:text-ink disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {user.isActive ? (
                             <UserX size={16} />
@@ -356,34 +330,35 @@ export default function AdminUsersPage() {
                     <div className="lg:hidden space-y-4">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="font-black text-sm text-[#263B2B] dark:text-[#F4E7C5] truncate">
+                          <p className="font-semibold text-sm text-ink truncate">
                             {user.fullName}
                           </p>
 
-                          <p className="text-sm text-[#7A6F45] dark:text-[#F4E7C5]/60 truncate">
+                          <p className="text-sm text-muted truncate">
                             {user.email}
                           </p>
 
-                          <p className="mt-1 text-xs font-bold text-[#6F8F72] dark:text-[#D6B56D]">
-                            {user.transactionCount} tx • {user.accountCount} acc
+                          <p className="mt-1 text-sm font-medium text-muted">
+                            {user.transactionCount} {t.admin.transactions}
                           </p>
                         </div>
 
                         <div className="flex gap-2 shrink-0">
-                          <button
+                          <IconButton
+                            label={t.account.viewDetails}
                             onClick={() => setSelectedUserId(user.id)}
-                            className="p-2 rounded-xl text-[#6F8F72] hover:bg-[#6F8F72] hover:text-[#FFF4D8]"
                           >
-                            <Eye size={16} />
-                          </button>
-
-                          <button
-                            onClick={() => handleToggleStatus(user)}
+                            <Eye />
+                          </IconButton>
+                          <IconButton
+                            label={
+                              user.isActive ? t.admin.lockAccount : t.admin.unlockAccount
+                            }
+                            onClick={() => void handleToggleStatus(user)}
                             disabled={actionLoadingId === user.id}
-                            className="p-2 rounded-xl text-[#C86B3C] hover:bg-[#C86B3C] hover:text-[#FFF4D8] disabled:opacity-50"
                           >
-                            <UserX size={16} />
-                          </button>
+                            {user.isActive ? <UserX /> : <UserCheck />}
+                          </IconButton>
                         </div>
                       </div>
                     </div>
@@ -391,23 +366,23 @@ export default function AdminUsersPage() {
                 ))}
 
                 {!users.length && (
-                  <div className="p-10 text-center text-[#7A6F45] dark:text-[#F4E7C5]/60 font-black uppercase tracking-widest">
-                    No users found
+                  <div className="p-10 text-center text-muted font-semibold">
+                    {t.admin.noUsersFound}
                   </div>
                 )}
               </div>
 
               {/* Pagination */}
-              <div className="relative z-10 px-5 py-4 border-t border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 bg-[#F4E7C5]/65 dark:bg-[#1F2E24] flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="relative z-10 px-5 py-4 border-t border-line bg-subtle flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
-                    Show
+                  <span className="text-sm font-medium text-muted">
+                    {t.admin.showing}
                   </span>
 
                   <select
                     value={pageSize}
                     onChange={(e) => setPageSize(Number(e.target.value))}
-                    className="rounded-xl bg-[#FFF9E8] dark:bg-[#263B2B] border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 px-2 py-1 text-xs font-black text-[#263B2B] dark:text-[#F4E7C5]"
+                    className="rounded-xl bg-surface border border-line px-2 py-1 text-sm font-medium text-ink"
                   >
                     {[10, 20, 30, 50, 100].map((size) => (
                       <option key={size} value={size}>
@@ -417,15 +392,15 @@ export default function AdminUsersPage() {
                   </select>
                 </div>
 
-                <p className="text-[11px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
-                  Page {page} / {totalPages} • {totalCount} users
+                <p className="text-sm font-medium text-muted">
+                  {t.common.page} {page} / {totalPages}, {totalCount} {t.admin.users2}
                 </p>
 
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => fetchUsers(page - 1)}
                     disabled={page <= 1 || loading}
-                    className="px-3 py-2 rounded-xl border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 text-[#7A6F45] dark:text-[#F4E7C5] disabled:opacity-40"
+                    className="px-3 py-2 rounded-xl border border-line text-muted disabled:opacity-40"
                   >
                     <ChevronLeft size={16} />
                   </button>
@@ -433,7 +408,7 @@ export default function AdminUsersPage() {
                   <button
                     onClick={() => fetchUsers(page + 1)}
                     disabled={page >= totalPages || loading}
-                    className="px-3 py-2 rounded-xl bg-[#C86B3C] text-[#FFF4D8] disabled:opacity-40"
+                    className="px-3 py-2 rounded-xl bg-primary text-on-primary disabled:opacity-40"
                   >
                     <ChevronRight size={16} />
                   </button>

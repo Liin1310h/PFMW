@@ -79,12 +79,6 @@ export default function ReceiptPreviewList({
     [items],
   );
 
-  const selectedTotal = useMemo(
-    () =>
-      selectedItems.reduce((sum, item) => sum + Number(item.amount || 0), 0),
-    [selectedItems],
-  );
-
   const formatMoney = (value: number) => {
     return Number(value || 0).toLocaleString("vi-VN");
   };
@@ -144,17 +138,16 @@ export default function ReceiptPreviewList({
   };
 
   return (
-    <div className="relative w-full max-w-8xl overflow-hidden ">
+    <div className="relative w-full max-w-8xl overflow-hidden">
       <div className="relative z-10">
         <div className="mb-2 flex justify-between">
-          <h3 className="mt-1 text-xl font-black text-[#263B2B] dark:text-[#F4E7C5]">
+          <h3 className="mt-1 text-xl font-semibold text-ink">
             Kết quả quét hoá đơn
           </h3>
           <button
             onClick={onCancel}
             title="Huỷ"
-            className="inline-flex items-center justify-center rounded-2xl transition hover:bg-[#F4E7C5] active:scale-95
-                  dark:text-[#Fp4E7C5] dark:hover:bg-[#F4E7C5]/15"
+            className="inline-flex items-center justify-center rounded-lg transition hover:bg-subtle"
           >
             <X size={28} />
           </button>
@@ -163,10 +156,7 @@ export default function ReceiptPreviewList({
         {items.length === 0 && (
           <div className="py-4">
             <div
-              className="rounded-[1.5rem] border border-dashed border-[#D6B56D]/60
-              bg-[#FFF9E8]/70 p-8 text-center
-              text-sm font-bold text-[#6F8F72]
-              dark:border-[#F4E7C5]/15 dark:bg-[#F4E7C5]/5 dark:text-[#D6B56D]"
+              className="rounded-xl border border-dashed border-line bg-surface p-8 text-center text-sm font-medium text-muted"
             >
               Không có giao dịch nào được nhận diện.
             </div>
@@ -179,16 +169,14 @@ export default function ReceiptPreviewList({
             {items.map((item, index) => (
               <div
                 key={item.tempId}
-                className={`rounded-[1.75rem] border border-[#D6B56D]/40
-                bg-[#FFF9E8]/80 p-4 transition
-                dark:border-[#F4E7C5]/10 dark:bg-[#F4E7C5]/5
+                className={`rounded-xl border border-line
+                bg-surface p-4 transition
+                 
                 ${!item.selected ? "opacity-50 grayscale" : ""}`}
               >
                 <div className="mb-4 flex items-start justify-between gap-3">
                   <label
-                    className="flex cursor-pointer items-center gap-2 rounded-2xl
-                    bg-[#D6B56D]/20 px-3 py-2 text-sm font-black
-                    text-[#263B2B] dark:text-[#F4E7C5]"
+                    className="flex cursor-pointer items-center gap-2 rounded-lg bg-subtle px-3 py-2 text-sm font-semibold text-ink"
                   >
                     <input
                       type="checkbox"
@@ -196,15 +184,14 @@ export default function ReceiptPreviewList({
                       onChange={(e) =>
                         updateItem(item.tempId, "selected", e.target.checked)
                       }
-                      className="h-4 w-4 accent-[#C86B3C]"
+                      className="h-4 w-4 accent-primary"
                     />
                     Giao dịch #{index + 1}
                   </label>
 
                   <button
                     onClick={() => handleRemove(item.tempId)}
-                    className="rounded-2xl bg-[#C86B3C]/10 p-2 text-[#C86B3C]
-                    transition hover:bg-[#C86B3C]/20 active:scale-95"
+                    className="rounded-lg bg-danger-soft p-2 text-danger transition hover:bg-danger-soft"
                     title="Xóa giao dịch"
                   >
                     <Trash2 size={18} />
@@ -214,18 +201,13 @@ export default function ReceiptPreviewList({
                 <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                   {/* Note full row */}
                   <div className="lg:col-span-2">
-                    <label className="mb-1 flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em] text-[#6F8F72] dark:text-[#D6B56D]">
+                    <label className="mb-1 flex items-center gap-2 text-sm font-medium text-muted">
                       <MessageSquare size={14} />
                       Ghi chú
                     </label>
 
                     <input
-                      className="w-full rounded-2xl border border-[#D6B56D]/40
-                      bg-white/70 px-4 py-3 text-sm font-semibold text-[#263B2B]
-                      outline-none transition placeholder:text-[#6F8F72]/60
-                      focus:border-[#C86B3C] focus:bg-white
-                      dark:border-[#F4E7C5]/10 dark:bg-[#1F2F24]/70
-                      dark:text-[#F4E7C5] dark:focus:border-[#D6B56D]"
+                      className="w-full rounded-lg border border-line bg-surface px-4 py-3 text-sm font-normal text-ink outline-none transition placeholder:text-muted focus:border-primary focus:bg-surface"
                       value={item.note || ""}
                       onChange={(e) =>
                         updateItem(item.tempId, "note", e.target.value)
@@ -236,19 +218,14 @@ export default function ReceiptPreviewList({
 
                   {/* Amount + Date same row */}
                   <div>
-                    <label className="mb-1 flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em] text-[#6F8F72] dark:text-[#D6B56D]">
+                    <label className="mb-1 flex items-center gap-2 text-sm font-medium text-muted">
                       <Banknote size={14} />
                       Số tiền
                     </label>
 
                     <input
                       type="number"
-                      className="w-full rounded-2xl border border-[#D6B56D]/40
-                      bg-white/70 px-4 py-3 text-sm font-black text-[#C86B3C]
-                      outline-none transition
-                      focus:border-[#C86B3C] focus:bg-white
-                      dark:border-[#F4E7C5]/10 dark:bg-[#1F2F24]/70
-                      dark:text-[#D6B56D] dark:focus:border-[#D6B56D]"
+                      className="w-full rounded-lg border border-line bg-surface px-4 py-3 text-sm font-semibold text-primary outline-none transition focus:border-primary focus:bg-surface"
                       value={item.amount || ""}
                       onChange={(e) =>
                         updateItem(
@@ -261,19 +238,14 @@ export default function ReceiptPreviewList({
                   </div>
 
                   <div>
-                    <label className="mb-1 flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em] text-[#6F8F72] dark:text-[#D6B56D]">
+                    <label className="mb-1 flex items-center gap-2 text-sm font-medium text-muted">
                       <CalendarDays size={14} />
                       Ngày
                     </label>
 
                     <input
                       type="datetime-local"
-                      className="w-full rounded-2xl border border-[#D6B56D]/40
-                      bg-white/70 px-4 py-3 text-sm font-semibold text-[#263B2B]
-                      outline-none transition
-                      focus:border-[#C86B3C] focus:bg-white
-                      dark:border-[#F4E7C5]/10 dark:bg-[#1F2F24]/70
-                      dark:text-[#F4E7C5] dark:focus:border-[#D6B56D]"
+                      className="w-full rounded-lg border border-line bg-surface px-4 py-3 text-sm font-normal text-ink outline-none transition focus:border-primary focus:bg-surface"
                       value={item.transactionDate || ""}
                       onChange={(e) =>
                         updateItem(
@@ -287,18 +259,13 @@ export default function ReceiptPreviewList({
 
                   {/* Category + Account same row */}
                   <div>
-                    <label className="mb-1 flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em] text-[#6F8F72] dark:text-[#D6B56D]">
+                    <label className="mb-1 flex items-center gap-2 text-sm font-medium text-muted">
                       <Tag size={14} />
                       Danh mục
                     </label>
 
                     <select
-                      className="w-full rounded-2xl border border-[#D6B56D]/40
-                      bg-white/70 px-4 py-3 text-sm font-semibold text-[#263B2B]
-                      outline-none transition
-                      focus:border-[#C86B3C] focus:bg-white
-                      dark:border-[#F4E7C5]/10 dark:bg-[#1F2F24]/70
-                      dark:text-[#F4E7C5] dark:focus:border-[#D6B56D]"
+                      className="w-full rounded-lg border border-line bg-surface px-4 py-3 text-sm font-normal text-ink outline-none transition focus:border-primary focus:bg-surface"
                       value={item.categoryId || ""}
                       onChange={(e) =>
                         updateItem(
@@ -318,7 +285,7 @@ export default function ReceiptPreviewList({
                     </select>
 
                     {item.categoryConfidence !== undefined && (
-                      <p className="mt-2 inline-flex rounded-full bg-[#6F8F72]/10 px-3 py-1 text-[11px] font-black text-[#6F8F72] dark:bg-[#D6B56D]/10 dark:text-[#D6B56D]">
+                      <p className="mt-2 inline-flex rounded-full bg-primary-soft px-3 py-1 text-xs font-semibold text-muted">
                         AI confidence:{" "}
                         {Math.round(Number(item.categoryConfidence) * 100)}%
                       </p>
@@ -326,18 +293,13 @@ export default function ReceiptPreviewList({
                   </div>
 
                   <div>
-                    <label className="mb-1 flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em] text-[#6F8F72] dark:text-[#D6B56D]">
+                    <label className="mb-1 flex items-center gap-2 text-sm font-medium text-muted">
                       <Wallet size={14} />
                       Tài khoản
                     </label>
 
                     <select
-                      className="w-full rounded-2xl border border-[#D6B56D]/40
-                      bg-white/70 px-4 py-3 text-sm font-semibold text-[#263B2B]
-                      outline-none transition
-                      focus:border-[#C86B3C] focus:bg-white
-                      dark:border-[#F4E7C5]/10 dark:bg-[#1F2F24]/70
-                      dark:text-[#F4E7C5] dark:focus:border-[#D6B56D]"
+                      className="w-full rounded-lg border border-line bg-surface px-4 py-3 text-sm font-normal text-ink outline-none transition focus:border-primary focus:bg-surface"
                       value={item.fromAccountId || ""}
                       onChange={(e) =>
                         updateItem(
@@ -359,10 +321,7 @@ export default function ReceiptPreviewList({
                   </div>
 
                   <div
-                    className="flex flex-wrap items-center justify-between gap-2
-                    rounded-2xl bg-[#F4E7C5]/70 px-4 py-3
-                    text-xs font-black text-[#6F8F72]
-                    dark:bg-[#F4E7C5]/10 dark:text-[#D6B56D] lg:col-span-2"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-subtle px-4 py-3 text-sm font-medium text-muted lg:col-span-2"
                   >
                     <span>{item.categoryName || "Chưa phân loại"}</span>
 
@@ -377,14 +336,11 @@ export default function ReceiptPreviewList({
           </div>
         </div>
 
-        <div className="border-t border-[#D6B56D]/30 pt-2 dark:border-[#F4E7C5]/10">
+        <div className="border-t border-line pt-2">
           <button
             onClick={handleConfirm}
             disabled={selectedItems.length === 0}
-            className="flex w-full items-center justify-center gap-2 rounded-[1.5rem]
-            bg-[#C86B3C] px-4 py-4 text-sm font-black uppercase tracking-wide
-            text-white transition hover:bg-[#B85F35] active:scale-[0.99]
-            disabled:cursor-not-allowed disabled:bg-[#6F8F72]/40"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-4 text-sm font-semibold text-on-primary transition hover:bg-primary-strong disabled:cursor-not-allowed disabled:bg-primary-soft"
           >
             <CheckCircle size={21} />
             Xác nhận lưu {selectedItems.length} giao dịch

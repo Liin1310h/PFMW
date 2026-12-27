@@ -1,3 +1,4 @@
+import { getT } from "../utils/i18n";
 import API from "./api";
 
 import type {
@@ -91,6 +92,6 @@ function normalizePayload(
 
 function validateId(id: number): void {
   if (!Number.isInteger(id) || id <= 0) {
-    throw new Error("ID khoản chi định kỳ không hợp lệ.");
+    throw new Error(getT().recurring.theRecurringPaymentIdIsNot);
   }
 }

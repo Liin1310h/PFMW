@@ -1,3 +1,4 @@
+import { fillText, getT } from "../../utils/i18n";
 import {
   ArrowDownRight,
   ArrowLeftRight,
@@ -28,6 +29,8 @@ import {
   TransactionType,
   type ForecastTreatment as ForecastTreatmentValue,
 } from "../../types/enum";
+import { formatDay, formatDayTime } from "../../utils/formatDate";
+import { amountSign, formatMoney } from "../../utils/formatMoney";
 
 interface TransactionImageDetail {
   imageUrl?: string | null;
@@ -65,9 +68,16 @@ type RichTransactionDetail = TransactionDetailType & {
 interface Props {
   transaction: TransactionDetailType;
   onClose?: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
 }
 
-export default function TransactionDetail({ transaction, onClose }: Props) {
+export default function TransactionDetail({
+  transaction,
+  onClose,
+  onEdit,
+  onDelete,
+}: Props) {
   const { t } = useTranslation();
 
   if (!transaction) {
@@ -78,7 +88,6 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
 
   const isExpense = detail.type === TransactionType.Expense;
   const isIncome = detail.type === TransactionType.Income;
-  const isLend = detail.type === TransactionType.Lend;
   const isBorrow = detail.type === TransactionType.Borrow;
   const isTransfer = detail.type === TransactionType.Transfer;
 
@@ -90,40 +99,6 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
    * có thể chỉ trả categoryName hoặc userCategoryId.
    */
   const showCategory = isExpense || isIncome;
-
-  const formatMoney = (value?: number | null, currency?: string | null) => {
-    if (value === undefined || value === null) {
-      return "--";
-    }
-
-    const normalizedCurrency = currency?.trim() || "VND";
-
-    try {
-      return new Intl.NumberFormat("vi-VN", {
-        style: "currency",
-        currency: normalizedCurrency,
-        maximumFractionDigits: 2,
-      }).format(value);
-    } catch {
-      return `${value.toLocaleString("vi-VN")} ${normalizedCurrency}`;
-    }
-  };
-
-  const formatDate = (date?: string | null) => {
-    if (!date) {
-      return "--";
-    }
-
-    const parsed = new Date(date);
-
-    if (Number.isNaN(parsed.getTime())) {
-      return date;
-    }
-
-    return parsed.toLocaleString("vi-VN", {
-      hour12: false,
-    });
-  };
 
   const getTypeLabel = () => {
     switch (detail.type) {
@@ -169,102 +144,40 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
     }
   };
 
-  const getTypeBadgeClass = () => {
-    switch (detail.type) {
-      case TransactionType.Expense:
-        return "bg-[#C86B3C] text-[#FFF4D8]";
-
-      case TransactionType.Income:
-        return "bg-[#6F8F72] text-[#FFF4D8]";
-
-      case TransactionType.Lend:
-        return "bg-[#5F8A8B] text-[#FFF4D8]";
-
-      case TransactionType.Borrow:
-        return "bg-[#C86B3C] text-[#FFF4D8]";
-
-      case TransactionType.Transfer:
-        return "bg-[#5F8A8B] text-[#FFF4D8]";
-
-      default:
-        return "bg-[#263B2B] text-[#F4E7C5]";
-    }
-  };
-
-  const getAmountColor = () => {
-    if (isExpense) {
-      return "text-[#C86B3C]";
-    }
-
-    if (isIncome || isBorrow) {
-      return "text-[#6F8F72]";
-    }
-
-    if (isLend || isTransfer) {
-      return "text-[#5F8A8B]";
-    }
-
-    return "text-[#D6B56D]";
-  };
-
-  const getAmountPrefix = () => {
-    if (isIncome || isBorrow) {
-      return "+";
-    }
-
-    if (isTransfer) {
-      return "";
-    }
-
-    return "-";
-  };
+  const getAmountColor = () =>
+    isIncome || isBorrow ? "text-primary" : "text-ink";
 
   return (
     <div
-      className="relative max-h-[90vh] w-full max-w-xl
-      overflow-x-hidden overflow-y-auto rounded-[2rem]
-      border border-[#D6B56D]/50
-      bg-[#FFF9E8]
-      shadow-[0_30px_90px_rgba(0,0,0,0.32)]
-      animate-in fade-in zoom-in duration-300
-      custom-scrollbar
-      dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]"
+      className="relative max-h-[90vh] w-full max-w-xl overflow-x-hidden overflow-y-auto rounded-xl border border-line bg-surface shadow-overlay zoom-in duration-300 custom-scrollbar"
     >
-      <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
 
-      <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/14 blur-3xl" />
 
       {/* Header */}
       <div
-        className="relative z-10 border-b border-[#D6B56D]/35
-        p-6 pb-4 text-center
-        dark:border-[#F4E7C5]/10"
+        className="relative z-10 border-b border-line p-6 pb-4 text-center"
       >
         <div
           className={`mb-3 inline-flex items-center gap-2
           rounded-xl px-3 py-1.5
-          text-[10px] font-black uppercase shadow-sm
-          ${getTypeBadgeClass()}`}
+          text-sm font-medium  
+          bg-primary-soft text-primary`}
         >
           {getTypeIcon()}
           {getTypeLabel()}
         </div>
 
-        <div className={`text-4xl font-black ${getAmountColor()}`}>
-          {getAmountPrefix()}
-          {formatMoney(detail.amount, detail.currency)}
+        <div className={`text-3xl font-semibold ${getAmountColor()}`}>
+          {amountSign(detail.type)}
+          {formatMoney(detail.amount, detail.currency ?? undefined)}
         </div>
 
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            aria-label="Đóng chi tiết giao dịch"
-            className="absolute right-4 top-4 rounded-xl p-2
-            text-[#7A6F45] transition
-            hover:bg-[#C86B3C] hover:text-[#FFF4D8]
-            active:scale-95
-            dark:text-[#F4E7C5] dark:hover:bg-[#C86B3C]"
+            aria-label={t.transaction.closeTransactionDetails}
+            className="absolute right-4 top-4 rounded-xl p-2 text-muted transition hover:bg-subtle hover:text-ink"
           >
             ✕
           </button>
@@ -273,10 +186,10 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
 
       <div className="relative z-10 space-y-5 p-6">
         <DetailRow
-          icon={<Wallet size={18} className="text-[#6F8F72]" />}
-          iconClassName="bg-[#6F8F72]/15 dark:bg-[#6F8F72]/25"
+          icon={<Wallet size={18} className="text-muted" />}
+          iconClassName="bg-primary-soft "
           label={
-            isTransfer ? "Tài khoản nguồn → tài khoản đích" : t.common.accounts
+            isTransfer ? t.transaction.fromAccountToAccount : t.common.accounts
           }
           value={detail.accountName || "--"}
         />
@@ -288,60 +201,51 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
                 <DynamicIcon
                   name={detail.categoryIcon}
                   size={18}
-                  color={detail.categoryColor || "#C86B3C"}
+                  color="rgb(var(--primary))"
                 />
               ) : (
-                <Tag size={18} className="text-[#C86B3C]" />
+                <Tag size={18} className="text-primary" />
               )
             }
-            iconClassName="bg-[#D6B56D]/22"
-            iconStyle={{
-              backgroundColor: detail.categoryColor
-                ? `${detail.categoryColor}20`
-                : undefined,
-            }}
+            iconClassName="bg-subtle"
             label={t.common.categories}
-            value={detail.categoryName?.trim() || "Chưa phân loại"}
+            value={detail.categoryName?.trim() || t.transaction.uncategorized}
           />
         )}
 
         {isExpense && (
           <DetailRow
-            icon={<BrainCircuit size={18} className="text-[#5F8A8B]" />}
-            iconClassName="bg-[#5F8A8B]/15 dark:bg-[#5F8A8B]/25"
-            label="Xử lý trong dự báo"
+            icon={<BrainCircuit size={18} className="text-muted" />}
+            iconClassName="bg-primary-soft "
+            label={t.common.useInTheForecast}
             value={getForecastTreatmentLabel(detail.forecastTreatment)}
             subValue={getForecastTreatmentDescription(detail.forecastTreatment)}
           />
         )}
 
         <DetailRow
-          icon={<CalendarDays size={18} className="text-[#C86B3C]" />}
-          iconClassName="bg-[#C86B3C]/14 dark:bg-[#C86B3C]/22"
+          icon={<CalendarDays size={18} className="text-primary" />}
+          iconClassName="bg-primary-soft "
           label={t.common.date}
-          value={formatDate(detail.transactionDate)}
+          value={detail.transactionDate ? formatDayTime(detail.transactionDate) : "--"}
         />
 
         {detail.loan && (
           <div
-            className="space-y-4 rounded-[1.5rem]
-            border border-[#D6B56D]/35
-            bg-[#F4E7C5]/35 p-4
-            dark:border-[#F4E7C5]/10
-            dark:bg-[#F4E7C5]/5"
+            className="space-y-4 rounded-xl border border-line bg-subtle p-4"
           >
             <div className="flex items-center gap-2">
-              <BadgeInfo size={16} className="text-[#5F8A8B]" />
+              <BadgeInfo size={16} className="text-muted" />
 
-              <p className="text-[10px] font-black uppercase tracking-widest text-[#5F8A8B] dark:text-[#D6B56D]">
-                Thông tin khoản vay
+              <p className="text-sm font-medium text-muted">
+                {t.transaction.loanInformation}
               </p>
             </div>
 
             <DetailRow
               compact
-              icon={<User size={18} className="text-[#5F8A8B]" />}
-              iconClassName="bg-[#5F8A8B]/15 dark:bg-[#5F8A8B]/25"
+              icon={<User size={18} className="text-muted" />}
+              iconClassName="bg-primary-soft "
               label={t.loan.counterParty}
               value={detail.loan.counterPartyName || "--"}
               subValue={getCounterPartyTypeLabel(detail.loan.counterPartyType)}
@@ -349,20 +253,20 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
 
             <DetailRow
               compact
-              icon={<CircleDollarSign size={18} className="text-[#6F8F72]" />}
-              iconClassName="bg-[#6F8F72]/15 dark:bg-[#6F8F72]/25"
-              label="Số tiền gốc"
-              value={formatMoney(detail.loan.principalAmount, detail.currency)}
+              icon={<CircleDollarSign size={18} className="text-muted" />}
+              iconClassName="bg-primary-soft "
+              label={t.transaction.originalAmount}
+              value={formatMoney(detail.loan.principalAmount ?? 0, detail.currency ?? undefined)}
             />
 
             <DetailRow
               compact
-              icon={<Wallet size={18} className="text-[#C86B3C]" />}
-              iconClassName="bg-[#C86B3C]/14 dark:bg-[#C86B3C]/22"
-              label="Dư nợ gốc còn lại"
+              icon={<Wallet size={18} className="text-primary" />}
+              iconClassName="bg-primary-soft "
+              label={t.transaction.principalLeft}
               value={formatMoney(
-                detail.loan.remainingPrincipalAmount,
-                detail.currency,
+                detail.loan.remainingPrincipalAmount ?? 0,
+                detail.currency ?? undefined,
               )}
             />
 
@@ -371,10 +275,10 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
               icon={
                 <Percent
                   size={18}
-                  className="text-[#9F7A2F] dark:text-[#D6B56D]"
+                  className="text-muted"
                 />
               }
-              iconClassName="bg-[#D6B56D]/22 dark:bg-[#D6B56D]/20"
+              iconClassName="bg-subtle "
               label={t.loan.interest}
               value={
                 detail.loan.interestRate != null
@@ -385,17 +289,17 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
 
             <DetailRow
               compact
-              icon={<Repeat2 size={18} className="text-[#5F8A8B]" />}
-              iconClassName="bg-[#5F8A8B]/15 dark:bg-[#5F8A8B]/25"
-              label="Phương thức trả nợ"
+              icon={<Repeat2 size={18} className="text-muted" />}
+              iconClassName="bg-primary-soft "
+              label={t.common.repaymentMethod}
               value={getRepaymentMethodLabel(detail.loan.repaymentMethod)}
             />
 
             <DetailRow
               compact
-              icon={<BadgeInfo size={18} className="text-[#6F8F72]" />}
-              iconClassName="bg-[#6F8F72]/15 dark:bg-[#6F8F72]/25"
-              label="Trạng thái khoản vay"
+              icon={<BadgeInfo size={18} className="text-muted" />}
+              iconClassName="bg-primary-soft "
+              label={t.loan.statusFilter}
               value={getLoanStatusLabel(detail.loan.status)}
             />
 
@@ -404,12 +308,12 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
               icon={
                 <CalendarRange
                   size={18}
-                  className="text-[#263B2B] dark:text-[#F4E7C5]"
+                  className="text-ink"
                 />
               }
-              iconClassName="bg-[#263B2B]/10 dark:bg-[#F4E7C5]/10"
-              label="Ngày bắt đầu"
-              value={formatDate(detail.loan.startDate)}
+              iconClassName="bg-primary-soft "
+              label={t.common.startDate}
+              value={detail.loan.startDate ? formatDay(detail.loan.startDate) : "--"}
             />
 
             <DetailRow
@@ -417,12 +321,12 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
               icon={
                 <Clock3
                   size={18}
-                  className="text-[#263B2B] dark:text-[#F4E7C5]"
+                  className="text-ink"
                 />
               }
-              iconClassName="bg-[#263B2B]/10 dark:bg-[#F4E7C5]/10"
+              iconClassName="bg-primary-soft "
               label={t.loan.due}
-              value={formatDate(detail.loan.dueDate)}
+              value={detail.loan.dueDate ? formatDay(detail.loan.dueDate) : "--"}
             />
           </div>
         )}
@@ -430,10 +334,10 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
         {imageUrls.length > 0 && (
           <div>
             <div className="mb-3 flex items-center gap-2">
-              <Images size={16} className="text-[#C86B3C]" />
+              <Images size={16} className="text-primary" />
 
-              <p className="text-[10px] font-black uppercase tracking-widest text-[#6F8F72] dark:text-[#D6B56D]">
-                Ảnh đính kèm ({imageUrls.length})
+              <p className="text-sm font-medium text-muted">
+                {t.transaction.photos}{imageUrls.length})
               </p>
             </div>
 
@@ -444,19 +348,14 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
                   href={url}
                   target="_blank"
                   rel="noreferrer"
-                  className="group overflow-hidden rounded-2xl
-                  border border-[#D6B56D]/40
-                  bg-[#F4E7C5]/45
-                  dark:border-[#F4E7C5]/10"
-                  title="Mở ảnh kích thước đầy đủ"
+                  className="group overflow-hidden rounded-lg border border-line bg-subtle"
+                  title={t.transaction.openTheFullSizePhoto}
                 >
                   <img
                     src={url}
-                    alt={`Ảnh giao dịch ${index + 1}`}
+                    alt={fillText(t.transaction.transactionPhoto, index + 1)}
                     loading="lazy"
-                    className="h-28 w-full object-cover
-                    transition-transform duration-300
-                    group-hover:scale-105"
+                    className="h-28 w-full object-cover transition-transform duration-300"
                   />
                 </a>
               ))}
@@ -468,15 +367,38 @@ export default function TransactionDetail({ transaction, onClose }: Props) {
           icon={
             <MessageSquare
               size={18}
-              className="text-[#7A6F45] dark:text-[#D6B56D]"
+              className="text-muted"
             />
           }
-          iconClassName="bg-[#F4E7C5]/80 dark:bg-[#F4E7C5]/10"
+          iconClassName="bg-subtle "
           label={t.common.note}
           value={detail.note?.trim() || "--"}
           valueAsBox
         />
       </div>
+
+      {(onEdit || onDelete) && (
+        <div className="flex gap-3 border-t border-line p-4">
+          {onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              className="btn min-h-11 flex-1 text-danger hover:bg-danger-soft"
+            >
+              {t.common.delete}
+            </button>
+          )}
+          {onEdit && (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="btn-secondary flex-1"
+            >
+              {t.common.edit}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -511,29 +433,24 @@ function DetailRow({
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="mb-1 text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
+        <p className="mb-1 text-sm font-medium text-muted">
           {label}
         </p>
 
         {valueAsBox ? (
           <div
-            className="rounded-xl border border-[#D6B56D]/35
-            bg-[#F4E7C5]/60 p-3
-            text-sm leading-relaxed text-[#263B2B]
-            dark:border-[#F4E7C5]/10
-            dark:bg-[#F4E7C5]/10
-            dark:text-[#F4E7C5]"
+            className="rounded-xl border border-line bg-subtle p-3 text-sm leading-relaxed text-ink"
           >
             {value}
           </div>
         ) : (
-          <p className="break-words text-sm font-bold text-[#263B2B] dark:text-[#F4E7C5]">
+          <p className="break-words text-sm font-medium text-ink">
             {value}
           </p>
         )}
 
         {subValue && subValue !== "--" && (
-          <p className="mt-1 text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/60">
+          <p className="mt-1 text-sm font-medium text-muted">
             {subValue}
           </p>
         )}
@@ -570,15 +487,15 @@ function getCounterPartyTypeLabel(value?: number | string | null): string {
   const normalized = String(value);
 
   const labels: Record<string, string> = {
-    "1": "Cá nhân",
-    "2": "Ngân hàng",
-    "3": "Đơn vị kinh doanh",
-    "4": "Khác",
+    "1": getT().common.person,
+    "2": getT().common.bank,
+    "3": getT().transaction.business,
+    "4": getT().common.other,
 
-    Personal: "Cá nhân",
-    Bank: "Ngân hàng",
-    Merchant: "Đơn vị kinh doanh",
-    Other: "Khác",
+    Personal: getT().common.person,
+    Bank: getT().common.bank,
+    Merchant: getT().transaction.business,
+    Other: getT().common.other,
   };
 
   return labels[normalized] ?? normalized;
@@ -592,19 +509,19 @@ function getRepaymentMethodLabel(value?: number | string | null): string {
   const normalized = String(value);
 
   const labels: Record<string, string> = {
-    "1": "Không lãi",
-    "2": "Trả một lần cuối kỳ",
-    "3": "Trả góp lãi phẳng",
-    "4": "Gốc đều",
-    "5": "Khoản trả đều",
-    "6": "Chỉ trả lãi",
+    "1": getT().common.interestFree,
+    "2": getT().common.repayOnceAtTheEnd,
+    "3": getT().common.instalmentsFlatInterest,
+    "4": getT().transaction.equalPrincipal,
+    "5": getT().transaction.equalInstalments,
+    "6": getT().transaction.interestOnly,
 
-    NoInterest: "Không lãi",
-    SinglePayment: "Trả một lần cuối kỳ",
-    FlatRateInstallment: "Trả góp lãi phẳng",
-    EqualPrincipal: "Gốc đều",
-    EqualPayment: "Khoản trả đều",
-    InterestOnly: "Chỉ trả lãi",
+    NoInterest: getT().common.interestFree,
+    SinglePayment: getT().common.repayOnceAtTheEnd,
+    FlatRateInstallment: getT().common.instalmentsFlatInterest,
+    EqualPrincipal: getT().transaction.equalPrincipal,
+    EqualPayment: getT().transaction.equalInstalments,
+    InterestOnly: getT().transaction.interestOnly,
   };
 
   return labels[normalized] ?? normalized;
@@ -618,15 +535,15 @@ function getLoanStatusLabel(value?: number | string | null): string {
   const normalized = String(value);
 
   const labels: Record<string, string> = {
-    "1": "Đang hoạt động",
-    "2": "Quá hạn",
-    "3": "Đã hoàn tất",
-    "4": "Đã hủy",
+    "1": getT().common.active,
+    "2": getT().common.overdue,
+    "3": getT().transaction.completed,
+    "4": getT().common.cancelled,
 
-    Active: "Đang hoạt động",
-    Overdue: "Quá hạn",
-    Completed: "Đã hoàn tất",
-    Cancelled: "Đã hủy",
+    Active: getT().common.active,
+    Overdue: getT().common.overdue,
+    Completed: getT().transaction.completed,
+    Cancelled: getT().common.cancelled,
   };
 
   return labels[normalized] ?? normalized;
@@ -637,14 +554,14 @@ function getForecastTreatmentLabel(
 ): string {
   switch (value ?? ForecastTreatment.Normal) {
     case ForecastTreatment.RecurringKnown:
-      return "Khoản định kỳ đã biết";
+      return getT().common.knownRecurringPayment;
 
     case ForecastTreatment.Exceptional:
-      return "Chi tiêu bất thường";
+      return getT().common.unusualSpending;
 
     case ForecastTreatment.Normal:
     default:
-      return "Chi tiêu thông thường";
+      return getT().common.regularSpending;
   }
 }
 
@@ -653,13 +570,13 @@ function getForecastTreatmentDescription(
 ): string {
   switch (value ?? ForecastTreatment.Normal) {
     case ForecastTreatment.RecurringKnown:
-      return "Không đưa vào dữ liệu học máy vì đây là khoản đã biết trước.";
+      return getT().transaction.notUsedToLearnYourHabits;
 
     case ForecastTreatment.Exceptional:
-      return "Không đưa vào dữ liệu học máy vì không đại diện cho thói quen.";
+      return getT().transaction.notUsedToLearnYourHabits2;
 
     case ForecastTreatment.Normal:
     default:
-      return "Được dùng để học và dự báo thói quen chi tiêu.";
+      return getT().common.usedToLearnAndForecastYour;
   }
 }

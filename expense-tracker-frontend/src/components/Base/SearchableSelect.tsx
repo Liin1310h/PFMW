@@ -230,7 +230,7 @@ export default function SearchableSelect<T>({
       return renderItem(item, isSelected);
     }
 
-    return <span className="text-sm font-black">{getLabel(item)}</span>;
+    return <span className="text-sm font-semibold">{getLabel(item)}</span>;
   };
 
   const optionClass = (
@@ -240,8 +240,8 @@ export default function SearchableSelect<T>({
     transition-all duration-200
     ${
       isSelected
-        ? "bg-[#263B2B] text-[#F4E7C5] dark:bg-[#F4E7C5] dark:text-[#263B2B]"
-        : "text-[#263B2B] hover:bg-[#F4E7C5]/80 hover:text-[#C86B3C] dark:text-[#F4E7C5] dark:hover:bg-[#F4E7C5]/10"
+        ? "bg-primary text-on-primary  "
+        : "text-ink hover:bg-subtle hover:text-primary  "
     }`;
 
   const hasVisibleItems =
@@ -254,26 +254,19 @@ export default function SearchableSelect<T>({
       {/* Input */}
       <div
         className={`flex min-w-0 items-center gap-2
-        rounded-2xl border p-2
-        bg-[#FFF9E8]
-        shadow-[0_10px_24px_rgba(38,59,43,0.06)]
+        rounded-lg border p-2
+        bg-surface
+        
         transition-all duration-300
-        dark:bg-[#263B2B]/80
+        
         ${
           isOpen || isFocused
-            ? "border-[#C86B3C]/60 ring-2 ring-[#C86B3C]/20"
-            : "border-[#D6B56D]/45 dark:border-[#F4E7C5]/10"
+            ? "border-primary/40 ring-2 ring-primary/30"
+            : "border-line "
         }`}
       >
         <div
-          className="flex h-10 w-10 shrink-0
-          items-center justify-center
-          rounded-xl border
-          border-[#D6B56D]/35
-          bg-[#F4E7C5]/80
-          text-[#C86B3C]
-          dark:border-[#F4E7C5]/10
-          dark:bg-[#F4E7C5]/10"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-subtle text-primary"
         >
           {renderIcon ? renderIcon(value) : null}
         </div>
@@ -299,14 +292,7 @@ export default function SearchableSelect<T>({
             }, 200);
           }}
           placeholder={placeholder}
-          className="min-w-0 flex-1
-          bg-transparent p-2
-          text-sm font-black
-          text-[#263B2B]
-          outline-none
-          placeholder:text-[#8B7A4B]/60
-          dark:text-[#F4E7C5]
-          dark:placeholder:text-[#F4E7C5]/35"
+          className="min-w-0 flex-1 bg-transparent p-2 text-sm font-semibold text-ink outline-none placeholder:text-muted"
         />
 
         {onAdd && (
@@ -316,19 +302,7 @@ export default function SearchableSelect<T>({
               event.preventDefault();
               onAdd();
             }}
-            className="flex h-9 w-9
-            shrink-0 items-center
-            justify-center rounded-xl
-            bg-[#C86B3C]/12
-            text-[#C86B3C]
-            transition-all
-            hover:bg-[#C86B3C]
-            hover:text-[#FFF4D8]
-            active:scale-95
-            dark:bg-[#F4E7C5]/10
-            dark:text-[#D6B56D]
-            dark:hover:bg-[#C86B3C]
-            dark:hover:text-[#FFF4D8]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary transition-all hover:bg-subtle hover:text-ink"
           >
             <Plus size={18} strokeWidth={3} />
           </button>
@@ -338,18 +312,7 @@ export default function SearchableSelect<T>({
       {/* Dropdown */}
       {isOpen && (
         <div
-          className="absolute left-0 right-0
-          z-[200] mt-2 w-full
-          max-h-64 overflow-hidden
-          rounded-2xl border
-          border-[#D6B56D]/50
-          bg-[#FFF9E8]
-          shadow-[0_22px_55px_rgba(38,59,43,0.22)]
-          animate-in fade-in
-          slide-in-from-top-2
-          duration-200
-          dark:border-[#F4E7C5]/10
-          dark:bg-[#263B2B]"
+          className="absolute left-0 right-0 z-[200] mt-2 w-full max-h-64 overflow-hidden rounded-lg border border-line bg-surface duration-200"
         >
           <div className="max-h-64 overflow-y-auto p-2 custom-scrollbar">
             {hasVisibleItems ? (
@@ -412,13 +375,7 @@ export default function SearchableSelect<T>({
 
                                 toggleExpanded(parentKey);
                               }}
-                              className="flex h-8 w-8
-                                shrink-0 items-center
-                                justify-center
-                                rounded-lg
-                                text-[#7A6F45]
-                                hover:bg-[#D6B56D]/20
-                                dark:text-[#D6B56D]"
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-subtle"
                             >
                               {expanded ? (
                                 <ChevronDown size={16} />
@@ -431,7 +388,7 @@ export default function SearchableSelect<T>({
                       </div>
 
                       {hasChildren && expanded && (
-                        <div className="ml-5 space-y-1 border-l border-[#D6B56D]/35 pl-2 dark:border-[#F4E7C5]/10">
+                        <div className="ml-5 space-y-1 border-l border-line pl-2">
                           {children.map((child) => {
                             const childKey = getKey(child);
 
@@ -481,7 +438,7 @@ export default function SearchableSelect<T>({
               )
             ) : (
               <div className="p-6 text-center">
-                <p className="text-[10px] font-black uppercase tracking-widest text-[#6F8F72] dark:text-[#D6B56D]">
+                <p className="text-sm font-medium text-muted">
                   {t.common.notFound}
                 </p>
 
@@ -492,22 +449,10 @@ export default function SearchableSelect<T>({
                       event.preventDefault();
                       onAdd();
                     }}
-                    className="mt-4 inline-flex
-                    items-center
-                    justify-center gap-2
-                    rounded-2xl
-                    bg-[#C86B3C]
-                    px-4 py-2.5
-                    text-[10px]
-                    font-black uppercase
-                    tracking-widest
-                    text-[#FFF4D8]
-                    transition-all
-                    hover:bg-[#9F4D2E]
-                    active:scale-95"
+                    className="mt-4 inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary transition-all hover:bg-primary-strong"
                   >
                     <Plus size={14} strokeWidth={3} />
-                    Thêm mới
+                    {t.common.addNew}
                   </button>
                 )}
               </div>

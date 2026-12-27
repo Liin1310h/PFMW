@@ -35,6 +35,8 @@ export type ForecastModelSummary = {
 };
 
 export type ForecastBalanceRisk = {
+  /** false: chưa có tài khoản, các số dư bên dưới không có ý nghĩa. */
+  hasAccounts: boolean;
   currentBalance: number;
   safetyBufferAmount: number;
 
@@ -114,7 +116,10 @@ export type ForecastRecommendation = {
 };
 
 export type PlannedExpense = {
+  /** Bằng 0 nếu là kỳ trả nợ. */
   recurringTransactionId: number;
+  loanId?: number | null;
+  loanPeriod?: number | null;
   name: string;
   date: string;
   amount: number;
@@ -123,8 +128,8 @@ export type PlannedExpense = {
   categoryId: number;
   categoryName: string;
 
-  accountId: number;
-  accountName: string;
+  accountId?: number | null;
+  accountName?: string | null;
 };
 
 export type ForecastOverview = {

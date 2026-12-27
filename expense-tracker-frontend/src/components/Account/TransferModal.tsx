@@ -1,3 +1,4 @@
+import { getT } from "../../utils/i18n";
 import { useEffect, useMemo, useState } from "react";
 import type { Account } from "../../types/account";
 import { transferBetweenAccounts } from "../../services/transactionsService";
@@ -112,7 +113,7 @@ export default function TransferModal({
         const nextRate = Number(response.result);
 
         if (!Number.isFinite(nextRate) || nextRate <= 0) {
-          throw new Error("Tỷ giá trả về không hợp lệ.");
+          throw new Error(getT().account.theExchangeRateReturnedIsNot);
         }
 
         if (!cancelled) {
@@ -123,7 +124,7 @@ export default function TransferModal({
 
         if (!cancelled) {
           setRate(0);
-          setRateError("Không thể lấy tỷ giá. Vui lòng thử lại.");
+          setRateError(getT().account.couldNotGetTheExchangeRate);
         }
       } finally {
         if (!cancelled) {
@@ -195,7 +196,7 @@ export default function TransferModal({
       fromAccount.currency !== toAccount.currency &&
       (rateLoading || rate <= 0)
     ) {
-      toast.error("Chưa thể xác định tỷ giá chuyển đổi.");
+      toast.error(t.account.theExchangeRateIsNotAvailable);
       return false;
     }
 
@@ -247,7 +248,7 @@ export default function TransferModal({
     } catch (error) {
       console.error("Transfer account error:", error);
 
-      toast.error(getErrorMessage(error, "Không thể thực hiện chuyển tiền."));
+      toast.error(getErrorMessage(error, t.account.couldNotCompleteTheTransfer));
     } finally {
       setLoading(false);
     }
@@ -304,35 +305,24 @@ export default function TransferModal({
   if (!isOpen) return null;
 
   return (
-    <ModalPortal>
+    <ModalPortal onClose={handleClose}>
       <div className="fixed inset-0 z-[999] flex items-center justify-center p-4">
         {/* BACKDROP */}
         <div
-          className="absolute inset-0 bg-[#263B2B]/78 backdrop-blur-xl"
+          className="absolute inset-0 bg-scrim"
           onClick={handleClose}
         />
 
         {/* MODAL */}
         <div
-          className="relative flex flex-col w-full max-w-[760px] max-h-[92vh]
-        overflow-hidden
-        bg-[#FFF9E8] dark:bg-[#263B2B]
-        border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-        shadow-[0_30px_90px_rgba(0,0,0,0.38)]
-        rounded-[2rem]
-        animate-in zoom-in-95 duration-200"
+          className="relative flex flex-col w-full max-w-[760px] max-h-[92vh] overflow-hidden bg-surface border border-line shadow-overlay rounded-xl duration-200"
         >
-          <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/16 blur-3xl" />
 
           {/* HEADER */}
-          <div className="relative z-10 flex items-center justify-between px-6 py-4 border-b border-[#D6B56D]/35 dark:border-[#F4E7C5]/10">
+          <div className="relative z-10 flex items-center justify-between px-6 py-4 border-b border-line">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#6F8F72] dark:text-[#D6B56D]">
-                Account Transfer
-              </p>
 
-              <h2 className="text-xl font-black text-[#263B2B] dark:text-[#F4E7C5] uppercase tracking-wide">
+              <h2 className="text-xl font-semibold text-ink">
                 {t.transfer.title}
               </h2>
             </div>
@@ -341,13 +331,7 @@ export default function TransferModal({
               type="button"
               onClick={handleClose}
               disabled={loading}
-              className="h-10 w-10 rounded-2xl
-            bg-[#F4E7C5]/70 text-[#263B2B]
-            hover:bg-[#C86B3C] hover:text-[#FFF4D8]
-            dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]
-            dark:hover:bg-[#C86B3C]
-            transition-all active:scale-95
-            flex items-center justify-center"
+              className="h-10 w-10 rounded-lg bg-subtle text-ink hover:bg-subtle hover:text-ink transition-all flex items-center justify-center"
             >
               <X size={20} />
             </button>
@@ -358,8 +342,8 @@ export default function TransferModal({
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start min-w-0">
               {/* LEFT */}
               <div className="space-y-3 min-w-0">
-                <label className="text-[10px] font-black uppercase flex items-center gap-2 ml-2 text-[#6F8F72] dark:text-[#D6B56D] tracking-wider">
-                  <Landmark size={12} className="text-[#C86B3C]" />
+                <label className="text-sm font-medium flex items-center gap-2 ml-2 text-muted">
+                  <Landmark size={12} className="text-primary" />
                   {t.transfer.sourceAccount}
                 </label>
 
@@ -390,10 +374,10 @@ export default function TransferModal({
                           className="w-5 h-auto object-contain"
                         />
                       ) : (
-                        <Landmark size={20} className="text-[#5F8A8B]" />
+                        <Landmark size={20} className="text-muted" />
                       )
                     ) : (
-                      <Banknote size={20} className="text-[#6F8F72]" />
+                      <Banknote size={20} className="text-muted" />
                     )
                   }
                   renderItem={(acc, selected) => (
@@ -401,8 +385,8 @@ export default function TransferModal({
                       <div
                         className={`w-8 h-8 rounded-xl flex items-center justify-center ${
                           acc.type === "Bank"
-                            ? "bg-[#5F8A8B]/12"
-                            : "bg-[#6F8F72]/15"
+                            ? "bg-primary-soft"
+                            : "bg-primary-soft"
                         }`}
                       >
                         {acc.type === "Bank" ? (
@@ -413,35 +397,35 @@ export default function TransferModal({
                               className="w-5 h-auto object-contain"
                             />
                           ) : (
-                            <Landmark size={16} className="text-[#5F8A8B]" />
+                            <Landmark size={16} className="text-muted" />
                           )
                         ) : (
-                          <Banknote size={16} className="text-[#6F8F72]" />
+                          <Banknote size={16} className="text-muted" />
                         )}
                       </div>
 
                       <div className="flex flex-col items-start min-w-0">
-                        <span className="text-sm font-black truncate w-full text-[#263B2B] dark:text-[#F4E7C5]">
+                        <span className="text-sm font-semibold truncate w-full text-ink">
                           {acc.name}
                         </span>
 
-                        <span className="text-[9px] font-bold text-[#6F8F72] dark:text-[#D6B56D] truncate w-full">
-                          {acc.balance?.toLocaleString()} {acc.currency}
+                        <span className="text-sm font-medium text-muted truncate w-full">
+                          {formatMoney(acc.balance ?? 0, acc.currency)}
                         </span>
                       </div>
 
                       {selected && (
-                        <div className="ml-auto w-2 h-2 bg-[#C86B3C] rounded-full" />
+                        <div className="ml-auto w-2 h-2 bg-primary rounded-full" />
                       )}
                     </div>
                   )}
                 />
 
                 {fromAccount && (
-                  <div className="p-3 bg-[#FFF4D8]/75 dark:bg-[#F4E7C5]/10 rounded-xl text-xs space-y-1 border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10">
-                    <div className="flex justify-between text-[#7A6F45] dark:text-[#F4E7C5]/70">
+                  <div className="p-3 bg-surface rounded-xl text-xs space-y-1 border border-line">
+                    <div className="flex justify-between text-muted">
                       <span>{t.transfer.currentBalance}</span>
-                      <span className="font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                      <span className="font-semibold text-ink">
                         {formatMoney(
                           fromAccount.balance,
                           fromAccount.currency,
@@ -451,7 +435,7 @@ export default function TransferModal({
                     </div>
 
                     {rawAmount > 0 && (
-                      <div className="flex justify-between text-[#C86B3C] font-black">
+                      <div className="flex justify-between text-primary font-semibold">
                         <span>{t.transfer.afterTransfer}</span>
                         <span>
                           {formatMoney(
@@ -468,7 +452,7 @@ export default function TransferModal({
 
               {/* CENTER */}
               <div className="flex flex-col items-center justify-center gap-3">
-                <div className="h-4 w-4 rounded-full flex items-center justify-center text-[#263B2B] dark:text-[#F4E7C5] shadow-[0_10px_24px_rgba(38,59,43,0.18)]">
+                <div className="h-4 w-4 rounded-full flex items-center justify-center text-ink">
                   <ArrowRight size={20} />
                 </div>
 
@@ -493,18 +477,12 @@ export default function TransferModal({
                       setError(t.transfer.insufficientBalance);
                     }
                   }}
-                  className="w-full h-14 text-center text-sm font-black p-3
-                bg-[#FFF9E8] dark:bg-[#263B2B]/80
-                text-[#263B2B] dark:text-[#F4E7C5]
-                border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-                rounded-2xl outline-none
-                focus:ring-2 focus:ring-[#C86B3C]/30
-                placeholder:text-[#8B7A4B]/60"
+                  className="w-full h-14 text-center text-sm font-semibold p-3 bg-surface text-ink border border-line rounded-lg outline-none focus:ring-2 focus:ring-primary/30 placeholder:text-muted"
                   placeholder={t.transfer.amountPlaceholder}
                 />
 
                 {error && (
-                  <div className="text-[#C86B3C] text-[10px] font-black text-center animate-pulse">
+                  <div className="text-danger text-sm font-medium text-center">
                     {error}
                   </div>
                 )}
@@ -514,13 +492,13 @@ export default function TransferModal({
                   toAccount &&
                   rawAmount > 0 &&
                   convertedAmount !== null && (
-                    <div className="mt-2 text-xs text-center bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10 p-3 rounded-2xl border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 text-[#7A6F45] dark:text-[#F4E7C5]/70">
+                    <div className="mt-2 text-xs text-center bg-subtle p-3 rounded-lg border border-line text-muted">
                       {formatMoney(rawAmount, fromAccount.currency)} →{" "}
-                      <b className="text-[#6F8F72]">
+                      <b className="text-muted">
                         {formatMoney(convertedAmount, toAccount.currency)}
                       </b>
                       {fromAccount.currency !== toAccount.currency && (
-                        <div className="mt-1 text-[10px] font-bold text-[#6F8F72] dark:text-[#D6B56D]">
+                        <div className="mt-1 text-sm font-medium text-muted">
                           1 {fromAccount.currency} ={" "}
                           {rate.toLocaleString("vi-VN", {
                             maximumFractionDigits: 6,
@@ -532,7 +510,7 @@ export default function TransferModal({
                   )}
 
                 {rateError && fromAccount && toAccount && (
-                  <p className="mt-2 text-center text-[10px] font-black text-[#C86B3C]">
+                  <p className="mt-2 text-center text-sm font-medium text-primary">
                     {rateError}
                   </p>
                 )}
@@ -540,8 +518,8 @@ export default function TransferModal({
 
               {/* RIGHT */}
               <div className="space-y-3 min-w-0">
-                <label className="text-[10px] font-black uppercase flex items-center gap-2 ml-2 text-[#6F8F72] dark:text-[#D6B56D] tracking-wider">
-                  <Landmark size={12} className="text-[#C86B3C]" />
+                <label className="text-sm font-medium flex items-center gap-2 ml-2 text-muted">
+                  <Landmark size={12} className="text-primary" />
                   {t.transfer.destinationAccount}
                 </label>
 
@@ -571,10 +549,10 @@ export default function TransferModal({
                           className="w-5 h-auto object-contain"
                         />
                       ) : (
-                        <Landmark size={20} className="text-[#5F8A8B]" />
+                        <Landmark size={20} className="text-muted" />
                       )
                     ) : (
-                      <Banknote size={20} className="text-[#6F8F72]" />
+                      <Banknote size={20} className="text-muted" />
                     )
                   }
                   renderItem={(acc, selected) => (
@@ -582,8 +560,8 @@ export default function TransferModal({
                       <div
                         className={`w-8 h-8 rounded-xl flex items-center justify-center ${
                           acc.type === "Bank"
-                            ? "bg-[#5F8A8B]/12"
-                            : "bg-[#6F8F72]/15"
+                            ? "bg-primary-soft"
+                            : "bg-primary-soft"
                         }`}
                       >
                         {acc.type === "Bank" ? (
@@ -594,41 +572,41 @@ export default function TransferModal({
                               className="w-5 h-auto object-contain"
                             />
                           ) : (
-                            <Landmark size={16} className="text-[#5F8A8B]" />
+                            <Landmark size={16} className="text-muted" />
                           )
                         ) : (
-                          <Banknote size={16} className="text-[#6F8F72]" />
+                          <Banknote size={16} className="text-muted" />
                         )}
                       </div>
 
                       <div className="flex flex-col items-start min-w-0">
-                        <span className="text-sm font-black truncate w-full text-[#263B2B] dark:text-[#F4E7C5]">
+                        <span className="text-sm font-semibold truncate w-full text-ink">
                           {acc.name}
                         </span>
 
-                        <span className="text-[9px] font-bold text-[#6F8F72] dark:text-[#D6B56D] truncate w-full">
-                          {acc.balance?.toLocaleString()} {acc.currency}
+                        <span className="text-sm font-medium text-muted truncate w-full">
+                          {formatMoney(acc.balance ?? 0, acc.currency)}
                         </span>
                       </div>
 
                       {selected && (
-                        <div className="ml-auto w-2 h-2 bg-[#C86B3C] rounded-full" />
+                        <div className="ml-auto w-2 h-2 bg-primary rounded-full" />
                       )}
                     </div>
                   )}
                 />
 
                 {toAccount && (
-                  <div className="p-3 bg-[#FFF4D8]/75 dark:bg-[#F4E7C5]/10 rounded-xl text-xs space-y-1 border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10">
-                    <div className="flex justify-between text-[#7A6F45] dark:text-[#F4E7C5]/70">
+                  <div className="p-3 bg-surface rounded-xl text-xs space-y-1 border border-line">
+                    <div className="flex justify-between text-muted">
                       <span>{t.transfer.currentBalance}</span>
-                      <span className="font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                      <span className="font-semibold text-ink">
                         {formatMoney(toAccount.balance, toAccount.currency)}
                       </span>
                     </div>
 
                     {convertedAmount !== null && (
-                      <div className="flex justify-between text-[#6F8F72] font-black">
+                      <div className="flex justify-between text-muted font-semibold">
                         <span>{t.transfer.afterReceive}</span>
 
                         <span>{formatMoney(toAfter, toAccount.currency)}</span>
@@ -644,41 +622,23 @@ export default function TransferModal({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={t.common.note}
-              className="mt-5 w-full
-            bg-[#FFF9E8] dark:bg-[#263B2B]/80
-            text-[#263B2B] dark:text-[#F4E7C5]
-            border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-            p-4 rounded-2xl text-sm font-bold outline-none
-            focus:ring-2 focus:ring-[#C86B3C]/30
-            placeholder:text-[#8B7A4B]/60
-            shadow-sm"
+              className="mt-5 w-full bg-surface text-ink border border-line p-4 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-primary/30 placeholder:text-muted"
             />
           </div>
 
           {/* ACTION */}
-          <div className="relative z-10 flex gap-3 p-5 border-t border-[#D6B56D]/35 dark:border-[#F4E7C5]/10 bg-[#F4E7C5]/55 dark:bg-[#F4E7C5]/10">
+          <div className="relative z-10 flex gap-3 p-5 border-t border-line bg-subtle">
             <button
               onClick={onClose}
-              className="flex-1 py-4
-            bg-[#F4E7C5]/75 hover:bg-[#E7C87D]/55
-            dark:bg-[#F4E7C5]/10 dark:hover:bg-[#F4E7C5]/15
-            text-[#7A6F45] dark:text-[#D6B56D]
-            rounded-2xl font-black text-[10px] uppercase tracking-widest
-            transition-all active:scale-95"
+              className="flex-1 py-4 bg-subtle hover:bg-subtle text-muted rounded-lg font-semibold text-xs transition-all"
             >
-              Huỷ
+              {t.account.cancel}
             </button>
 
             <button
               onClick={handleSubmit}
               disabled={loading}
-              className="flex-1 py-4
-            bg-[#6F8F72] hover:bg-[#55745A]
-            disabled:opacity-60 disabled:cursor-not-allowed
-            text-[#FFF4D8]
-            rounded-2xl font-black text-[10px] uppercase tracking-widest
-            shadow-[0_16px_36px_rgba(111,143,114,0.24)]
-            transition-all active:scale-95"
+              className="flex-1 py-4 bg-primary hover:bg-primary-strong disabled:opacity-60 disabled:cursor-not-allowed text-on-primary rounded-lg font-semibold text-xs transition-all"
             >
               {loading ? t.transfer.processing : t.transfer.confirm}
             </button>

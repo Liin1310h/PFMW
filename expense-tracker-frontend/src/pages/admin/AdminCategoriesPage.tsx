@@ -1,3 +1,4 @@
+import { fillText, getT } from "../../utils/i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ChevronDown,
@@ -109,7 +110,7 @@ export default function AdminCategoriesPage() {
       });
     } catch (error) {
       console.error(error);
-      toast.error(getErrorMessage(error, "Không tải được danh mục mẫu."));
+      toast.error(getErrorMessage(error, getT().admin.couldNotLoadTheTemplateCategories));
     } finally {
       setLoading(false);
     }
@@ -136,7 +137,7 @@ export default function AdminCategoriesPage() {
   const openCreateChildModal = (parent: AdminCategoryTemplate) => {
     if (!parent.isActive) {
       toast.error(
-        "Không thể thêm danh mục con vào danh mục mẫu đã ngừng đề xuất.",
+        t.admin.youCannotAddASubcategoryTo,
       );
       return;
     }
@@ -169,7 +170,7 @@ export default function AdminCategoriesPage() {
     } catch (error) {
       console.error(error);
       toast.error(
-        getErrorMessage(error, "Không tải được chi tiết danh mục mẫu."),
+        getErrorMessage(error, t.admin.couldNotLoadTheTemplateCategory),
       );
       setIsDetailOpen(false);
     } finally {
@@ -186,12 +187,12 @@ export default function AdminCategoriesPage() {
         id,
         payload as UpdateCategoryTemplatePayload,
       );
-      toast.success("Cập nhật danh mục mẫu thành công.");
+      toast.success(t.admin.templateCategoryUpdated);
     } else {
       await createAdminCategoryTemplate(
         payload as CreateCategoryTemplatePayload,
       );
-      toast.success("Tạo danh mục mẫu thành công.");
+      toast.success(t.admin.templateCategoryCreated);
     }
 
     closeTemplateModal();
@@ -206,13 +207,13 @@ export default function AdminCategoriesPage() {
     try {
       await deactivateAdminCategoryTemplate(deactivateTarget.template.id);
 
-      toast.success("Đã ngừng đề xuất danh mục mẫu.");
+      toast.success(t.admin.theTemplateCategoryIsNoLonger);
       setDeactivateTarget(null);
       await fetchTemplates();
     } catch (error) {
       console.error(error);
       toast.error(
-        getErrorMessage(error, "Không thể ngừng đề xuất danh mục mẫu."),
+        getErrorMessage(error, t.admin.couldNotStopSuggestingTheTemplate),
       );
     }
   };
@@ -220,17 +221,17 @@ export default function AdminCategoriesPage() {
   const handleRestore = async (template: AdminCategoryTemplate) => {
     try {
       await restoreAdminCategoryTemplate(template.id);
-      toast.success("Khôi phục danh mục mẫu thành công.");
+      toast.success(t.admin.templateCategoryRestored);
       await fetchTemplates();
     } catch (error) {
       console.error(error);
-      toast.error(getErrorMessage(error, "Không thể khôi phục danh mục mẫu."));
+      toast.error(getErrorMessage(error, t.admin.couldNotRestoreTheTemplateCategory));
     }
   };
 
   const handleDelete = (template: AdminCategoryTemplate) => {
     if (template.isActive) {
-      toast.error("Phải ngừng đề xuất danh mục mẫu trước khi xóa.");
+      toast.error(t.admin.stopSuggestingTheTemplateCategoryBefore);
       return;
     }
 
@@ -245,12 +246,12 @@ export default function AdminCategoriesPage() {
     try {
       await deleteAdminCategoryTemplate(deleteTarget.id);
 
-      toast.success("Xóa danh mục mẫu thành công.");
+      toast.success(t.admin.templateCategoryDeleted);
       setDeleteTarget(null);
       await fetchTemplates();
     } catch (error) {
       console.error(error);
-      toast.error(getErrorMessage(error, "Không thể xóa danh mục mẫu."));
+      toast.error(getErrorMessage(error, t.admin.couldNotDeleteTheTemplateCategory));
     }
   };
 
@@ -279,10 +280,8 @@ export default function AdminCategoriesPage() {
         <button
           type="button"
           onClick={() => void openDetailModal(template)}
-          className="p-2 rounded-xl text-[#7A6F45]
-          hover:bg-[#7A6F45] hover:text-[#FFF4D8]
-          transition-all active:scale-95"
-          title="Xem chi tiết"
+          className="p-2 rounded-xl text-muted hover:bg-primary-strong hover:text-on-primary transition-all"
+          title={t.account.viewDetails}
         >
           <Eye size={15} />
         </button>
@@ -290,10 +289,8 @@ export default function AdminCategoriesPage() {
         <button
           type="button"
           onClick={() => openEditModal(template)}
-          className="p-2 rounded-xl text-[#5F8A8B]
-          hover:bg-[#5F8A8B] hover:text-[#FFF4D8]
-          transition-all active:scale-95"
-          title="Chỉnh sửa"
+          className="p-2 rounded-xl text-muted hover:bg-subtle hover:text-ink transition-all"
+          title={t.common.edit2}
         >
           <Edit2 size={15} />
         </button>
@@ -306,10 +303,8 @@ export default function AdminCategoriesPage() {
                 template,
               })
             }
-            className="p-2 rounded-xl text-[#D18A2D]
-            hover:bg-[#D18A2D] hover:text-[#FFF4D8]
-            transition-all active:scale-95"
-            title="Ngừng đề xuất"
+            className="p-2 rounded-xl text-muted hover:bg-primary-strong hover:text-on-primary transition-all"
+            title={t.admin.stopSuggesting}
           >
             <Power size={15} />
           </button>
@@ -318,13 +313,13 @@ export default function AdminCategoriesPage() {
             type="button"
             onClick={() => void handleRestore(template)}
             disabled={Boolean(parentInactive)}
-            className={`p-2 rounded-xl transition-all active:scale-95 ${
+            className={`p-2 rounded-xl transition-all  ${
               parentInactive
-                ? "text-[#BFA66A]/40 cursor-not-allowed"
-                : "text-[#6F8F72] hover:bg-[#6F8F72] hover:text-[#FFF4D8]"
+                ? "text-muted cursor-not-allowed"
+                : "text-muted hover:bg-subtle hover:text-ink"
             }`}
             title={
-              parentInactive ? "Hãy khôi phục danh mục cha trước" : "Khôi phục"
+              parentInactive ? t.admin.restoreTheParentCategoryFirst : t.category.restore
             }
           >
             <RotateCcw size={15} />
@@ -335,15 +330,15 @@ export default function AdminCategoriesPage() {
           type="button"
           onClick={() => handleDelete(template)}
           disabled={template.isActive}
-          className={`p-2 rounded-xl transition-all active:scale-95 ${
+          className={`p-2 rounded-xl transition-all  ${
             template.isActive
-              ? "text-[#BFA66A]/40 cursor-not-allowed"
-              : "text-[#C86B3C] hover:bg-[#C86B3C] hover:text-[#FFF4D8]"
+              ? "text-muted cursor-not-allowed"
+              : "text-danger hover:bg-danger-soft"
           }`}
           title={
             template.isActive
-              ? "Phải ngừng đề xuất trước khi xóa"
-              : "Xóa danh mục mẫu"
+              ? t.admin.stopSuggestingItBeforeDeleting
+              : t.admin.deleteTemplateCategory
           }
         >
           <Trash2 size={15} />
@@ -359,31 +354,31 @@ export default function AdminCategoriesPage() {
     return (
       <div
         key={child.id}
-        className={`rounded-2xl border p-3 transition-all ${
+        className={`rounded-lg border p-3 transition-all ${
           child.isActive
-            ? "border-[#D6B56D]/25 bg-[#FFF9E8]/70 dark:border-[#F4E7C5]/10 dark:bg-[#F4E7C5]/5"
-            : "border-[#BFA66A]/20 bg-[#E8E2D1]/40 opacity-65 dark:border-[#F4E7C5]/5 dark:bg-black/10"
+            ? "border-line bg-surface  "
+            : "border-line bg-subtle opacity-65  "
         }`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border border-[#D6B56D]/20"
+              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border border-line"
               style={{
-                backgroundColor: `${child.color}20`,
+                backgroundColor: "rgb(var(--primary-soft))",
               }}
             >
-              <DynamicIcon name={child.icon} size={17} color={child.color} />
+              <DynamicIcon name={child.icon} size={17} color="rgb(var(--primary))" />
             </div>
 
             <div className="min-w-0">
               <div className="flex items-center flex-wrap gap-2">
-                <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5] truncate">
+                <p className="text-sm font-semibold text-ink truncate">
                   {child.name}
                 </p>
 
                 {child.isFallback && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#D6B56D]/20 text-[#9F7A2F] text-[9px] font-black uppercase tracking-wider">
+                  <span className="px-2 py-0.5 rounded-full bg-subtle text-muted text-xs font-semibold">
                     Fallback
                   </span>
                 )}
@@ -399,7 +394,7 @@ export default function AdminCategoriesPage() {
         </div>
 
         {child.description && (
-          <p className="mt-3 text-xs font-semibold leading-relaxed text-[#7A6F45] dark:text-[#F4E7C5]/60 line-clamp-2">
+          <p className="mt-3 text-sm font-medium leading-relaxed text-muted line-clamp-2">
             {child.description}
           </p>
         )}
@@ -414,34 +409,33 @@ export default function AdminCategoriesPage() {
     return (
       <article
         key={template.id}
-        className={`group relative overflow-hidden rounded-[2rem]
-        border p-5 shadow-[0_10px_28px_rgba(38,59,43,0.06)]
+        className={`group relative overflow-hidden rounded-xl
+        border p-5 
         transition-all duration-300 ${
           template.isActive
-            ? "border-[#D6B56D]/35 bg-[#FFF9E8]/85 dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]/65"
-            : "border-[#BFA66A]/25 bg-[#E8E2D1]/55 opacity-75 dark:border-[#F4E7C5]/5 dark:bg-[#263B2B]/35"
+            ? "border-line bg-surface  "
+            : "border-line bg-subtle opacity-75  "
         }`}
       >
-        <div className="pointer-events-none absolute -top-16 -right-16 h-40 w-40 rounded-full bg-[#D6B56D]/12 blur-3xl opacity-0 group-hover:opacity-100 transition-opacity" />
 
         <div className="relative z-10 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 border border-[#D6B56D]/25"
+              className="w-12 h-12 rounded-lg flex items-center justify-center shrink-0 border border-line"
               style={{
-                backgroundColor: `${template.color}20`,
+                backgroundColor: "rgb(var(--primary-soft))",
               }}
             >
               <DynamicIcon
                 name={template.icon}
                 size={20}
-                color={template.color}
+                color="rgb(var(--primary))"
               />
             </div>
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-lg font-black text-[#263B2B] dark:text-[#F4E7C5] truncate">
+                <p className="text-lg font-semibold text-ink truncate">
                   {template.name}
                 </p>
 
@@ -464,10 +458,10 @@ export default function AdminCategoriesPage() {
             type="button"
             onClick={() => toggleExpanded(template.id)}
             disabled={!hasChildren}
-            className={`inline-flex items-center gap-2 text-xs font-black ${
+            className={`inline-flex items-center gap-2 text-sm font-medium ${
               hasChildren
-                ? "text-[#6F8F72] hover:text-[#C86B3C]"
-                : "text-[#BFA66A]/60 cursor-default"
+                ? "text-muted hover:text-primary"
+                : "text-muted cursor-default"
             }`}
           >
             {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
@@ -475,27 +469,27 @@ export default function AdminCategoriesPage() {
             <FolderTree size={15} />
 
             {hasChildren
-              ? `${template.children.length} danh mục con`
-              : "Danh mục độc lập"}
+              ? fillText(t.admin.subcategories, template.children.length)
+              : t.admin.standaloneCategory}
           </button>
 
           <button
             type="button"
             onClick={() => openCreateChildModal(template)}
             disabled={!template.isActive}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium   transition-all ${
               template.isActive
-                ? "bg-[#6F8F72]/15 text-[#6F8F72] hover:bg-[#6F8F72] hover:text-[#FFF4D8]"
-                : "bg-[#BFA66A]/10 text-[#BFA66A]/50 cursor-not-allowed"
+                ? "bg-primary-soft text-muted hover:bg-subtle hover:text-ink"
+                : "bg-subtle text-muted cursor-not-allowed"
             }`}
           >
             <Plus size={13} strokeWidth={3} />
-            Thêm danh mục con
+            {t.category.addChild}
           </button>
         </div>
 
         {hasChildren && expanded && (
-          <div className="relative z-10 mt-4 space-y-2 border-t border-[#D6B56D]/20 pt-4">
+          <div className="relative z-10 mt-4 space-y-2 border-t border-line pt-4">
             {template.children
               .slice()
               .sort(
@@ -528,18 +522,18 @@ export default function AdminCategoriesPage() {
                   className="flex-1 min-w-0 max-w-sm"
                 />
 
-                <label className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-[#D6B56D]/35 bg-[#FFF9E8]/80 dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]/65 cursor-pointer">
+                <label className="inline-flex items-center gap-2 px-4 py-3 rounded-lg border border-line bg-surface cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includeInactive}
                     onChange={(event) =>
                       setIncludeInactive(event.target.checked)
                     }
-                    className="accent-[#C86B3C]"
+                    className="accent-primary"
                   />
 
-                  <span className="text-xs font-black text-[#7A6F45] dark:text-[#F4E7C5]/70">
-                    Hiện danh mục đã ngừng
+                  <span className="text-sm font-medium text-muted">
+                    {t.admin.showStoppedCategories}
                   </span>
                 </label>
               </div>
@@ -548,25 +542,25 @@ export default function AdminCategoriesPage() {
                 <button
                   type="button"
                   onClick={openCreateRootModal}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-[#C86B3C] hover:bg-[#9F4D2E] text-[#FFF4D8] font-black text-xs uppercase tracking-widest shadow-[0_14px_32px_rgba(200,107,60,0.25)] transition-all active:scale-95"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-primary hover:bg-primary-strong text-on-primary font-semibold text-xs transition-all"
                 >
                   <Plus size={16} strokeWidth={3} />
-                  Thêm danh mục mẫu
+                  {t.admin.addTemplateCategory}
                 </button>
 
-                <div className="flex p-1 rounded-2xl bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10">
+                <div className="flex p-1 rounded-lg bg-subtle border border-line">
                   <ViewModeButton
                     active={viewMode === "grid"}
                     onClick={() => setViewMode("grid")}
                     icon={<Grid3X3 size={14} />}
-                    label="Grid"
+                    label={t.admin.grid}
                   />
 
                   <ViewModeButton
                     active={viewMode === "list"}
                     onClick={() => setViewMode("list")}
                     icon={<List size={14} />}
-                    label="List"
+                    label={t.admin.list}
                   />
                 </div>
               </div>
@@ -574,7 +568,7 @@ export default function AdminCategoriesPage() {
           </section>
 
           {loading ? (
-            <LayoutSkeleton />
+            <LayoutSkeleton bare />
           ) : (
             <section>
               <div
@@ -587,8 +581,8 @@ export default function AdminCategoriesPage() {
                 {displayedTemplates.map(renderTemplateCard)}
 
                 {displayedTemplates.length === 0 && (
-                  <div className="col-span-full p-10 text-center rounded-[2rem] border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70 text-[#7A6F45] dark:text-[#F4E7C5]/60 font-black uppercase tracking-widest">
-                    Không tìm thấy danh mục mẫu
+                  <div className="col-span-full p-10 text-center rounded-xl border border-line bg-surface text-muted font-semibold">
+                    {t.admin.noTemplateCategoriesFound}
                   </div>
                 )}
               </div>
@@ -599,17 +593,16 @@ export default function AdminCategoriesPage() {
         <AdminCategoryModal
           isOpen={isModalOpen}
           onClose={closeTemplateModal}
-          onSuccess={fetchTemplates}
           initialData={editingTemplate}
           parentTemplate={creatingUnderParent}
           title={
             editingTemplate
-              ? "Chỉnh sửa danh mục mẫu"
+              ? t.admin.editTemplateCategory
               : creatingUnderParent
-                ? `Thêm danh mục con cho ${creatingUnderParent.name}`
-                : "Tạo danh mục mẫu"
+                ? fillText(t.common.addASubcategoryTo, creatingUnderParent.name)
+                : t.admin.createTemplateCategory
           }
-          submitText={editingTemplate ? "CẬP NHẬT" : "TẠO DANH MỤC"}
+          submitText={editingTemplate ? t.common.update : t.common.createCategory}
           onSubmit={handleSubmit}
         />
 
@@ -635,33 +628,31 @@ export default function AdminCategoriesPage() {
           isOpen={Boolean(deactivateTarget)}
           onClose={() => setDeactivateTarget(null)}
           onConfirm={confirmDeactivate}
-          title="Ngừng đề xuất danh mục"
+          title={t.admin.stopSuggestingCategory}
           description={
             deactivateTarget
-              ? `Bạn có chắc muốn ngừng đề xuất danh mục "${deactivateTarget.template.name}" không? Các danh mục người dùng đã sao chép trước đó sẽ không bị ảnh hưởng.`
+              ? fillText(t.admin.stopSuggestingTheCategoryCategoriesThat, deactivateTarget.template.name)
               : ""
           }
-          confirmText="Ngừng đề xuất"
-          cancelText="Hủy"
-          variant="danger"
+          confirmText={t.admin.stopSuggesting}
+          cancelText={t.common.cancel2}
+          variant="primary"
         />
 
         <ConfirmModal
           isOpen={Boolean(deleteTarget)}
           onClose={() => setDeleteTarget(null)}
           onConfirm={confirmDelete}
-          title="Xóa danh mục mẫu"
+          title={t.admin.deleteTemplateCategory}
           description={
             deleteTarget
-              ? `Bạn có chắc muốn xóa vĩnh viễn danh mục mẫu "${deleteTarget.name}" không? ${
-                  deleteTarget.parentTemplateId === null
-                    ? "Toàn bộ danh mục con của nhóm này cũng sẽ bị xóa."
-                    : ""
-                }`
+              ? fillText(t.admin.permanentlyDeleteTheTemplateCategory, deleteTarget.name, deleteTarget.parentTemplateId === null
+                    ? t.admin.allOfItsSubcategoriesWillBe
+                    : "")
               : ""
           }
-          confirmText="Xóa"
-          cancelText="Hủy"
+          confirmText={t.common.delete2}
+          cancelText={t.common.cancel2}
           variant="danger"
         />
       </div>
@@ -670,39 +661,41 @@ export default function AdminCategoriesPage() {
 }
 
 function CategoryTypeBadge({ type }: { type: number }) {
+  const { t } = useTranslation();
   if (type === CATEGORY_TYPE_EXPENSE) {
     return (
-      <span className="px-2.5 py-1 rounded-full bg-[#C86B3C]/12 text-[#C86B3C] text-[9px] font-black uppercase tracking-wider">
-        Chi tiêu
+      <span className="px-2.5 py-1 rounded-full bg-primary-soft text-primary text-xs font-semibold">
+        {t.common.expense}
       </span>
     );
   }
 
   if (type === CATEGORY_TYPE_INCOME) {
     return (
-      <span className="px-2.5 py-1 rounded-full bg-[#6F8F72]/15 text-[#6F8F72] text-[9px] font-black uppercase tracking-wider">
-        Thu nhập
+      <span className="px-2.5 py-1 rounded-full bg-primary-soft text-muted text-xs font-semibold">
+        {t.common.income}
       </span>
     );
   }
 
   return (
-    <span className="px-2.5 py-1 rounded-full bg-gray-500/10 text-gray-500 text-[9px] font-black uppercase tracking-wider">
-      Không xác định
+    <span className="px-2.5 py-1 rounded-full bg-gray-500/10 text-muted text-xs font-semibold">
+      {t.admin.unknown}
     </span>
   );
 }
 
 function StatusBadge({ active }: { active: boolean }) {
+  const { t } = useTranslation();
   return (
     <span
-      className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider ${
+      className={`px-2.5 py-1 rounded-full text-xs font-semibold   ${
         active
-          ? "bg-[#6F8F72]/15 text-[#6F8F72]"
-          : "bg-[#BFA66A]/18 text-[#8B7645]"
+          ? "bg-primary-soft text-muted"
+          : "bg-subtle text-muted"
       }`}
     >
-      {active ? "Đang đề xuất" : "Đã ngừng"}
+      {active ? t.admin.suggested : t.admin.stopped}
     </span>
   );
 }
@@ -719,10 +712,10 @@ function ViewModeButton({ active, onClick, icon, label }: ViewModeButtonProps) {
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+      className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-medium   transition-all ${
         active
-          ? "bg-[#263B2B] text-[#F4E7C5] dark:bg-[#F4E7C5] dark:text-[#263B2B]"
-          : "text-[#7A6F45] dark:text-[#D6B56D] hover:text-[#C86B3C]"
+          ? "bg-primary text-on-primary  "
+          : "text-muted hover:text-primary"
       }`}
     >
       {icon}
@@ -738,7 +731,7 @@ function SpendingPriorityBadge({
 }) {
   return (
     <span
-      className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider ${getSpendingPriorityClass(
+      className={`px-2.5 py-1 rounded-full text-xs font-semibold   ${getSpendingPriorityClass(
         value,
       )}`}
     >
@@ -752,17 +745,17 @@ function getSpendingPriorityLabel(
 ): string {
   switch (value ?? SpendingPriority.Essential) {
     case SpendingPriority.Mandatory:
-      return "Bắt buộc";
+      return getT().dashboard.prioMandatory;
 
     case SpendingPriority.Flexible:
-      return "Linh hoạt";
+      return getT().dashboard.prioFlexible;
 
     case SpendingPriority.Discretionary:
-      return "Tùy ý";
+      return getT().common.optional;
 
     case SpendingPriority.Essential:
     default:
-      return "Thiết yếu";
+      return getT().dashboard.prioEssential;
   }
 }
 
@@ -771,16 +764,16 @@ function getSpendingPriorityClass(
 ): string {
   switch (value ?? SpendingPriority.Essential) {
     case SpendingPriority.Mandatory:
-      return "bg-[#C86B3C]/14 text-[#C86B3C]";
+      return "bg-primary-soft text-primary";
 
     case SpendingPriority.Flexible:
-      return "bg-[#5F8A8B]/14 text-[#5F8A8B]";
+      return "bg-primary-soft text-muted";
 
     case SpendingPriority.Discretionary:
-      return "bg-[#D6B56D]/20 text-[#9F7A2F]";
+      return "bg-subtle text-muted";
 
     case SpendingPriority.Essential:
     default:
-      return "bg-[#6F8F72]/14 text-[#6F8F72]";
+      return "bg-primary-soft text-muted";
   }
 }

@@ -135,43 +135,31 @@ export default function CameraModal({
   if (isProcessing) {
     return (
       <div
-        className="fixed inset-0 z-[300] flex items-center justify-center
-        bg-[#263B2B]/80 backdrop-blur-xl p-4"
+        className="fixed inset-0 z-[300] flex items-center justify-center bg-scrim p-4"
       >
         <div
-          className="relative w-full max-w-md overflow-hidden rounded-[2rem]
-          bg-[#FFF9E8] dark:bg-[#263B2B]
-          border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-          shadow-[0_30px_90px_rgba(0,0,0,0.35)] p-8 text-center"
+          className="relative w-full max-w-md overflow-hidden rounded-xl bg-surface border border-line shadow-overlay p-8 text-center"
         >
-          <div className="pointer-events-none absolute -top-20 -right-16 h-52 w-52 rounded-full bg-[#D6B56D]/25 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-20 -left-16 h-52 w-52 rounded-full bg-[#C86B3C]/18 blur-3xl" />
 
           <div className="relative z-10">
             <div
-              className="mx-auto mb-5 h-16 w-16 rounded-2xl
-              bg-[#C86B3C] text-[#FFF4D8]
-              flex items-center justify-center
-              shadow-[0_12px_28px_rgba(200,107,60,0.32)]"
+              className="mx-auto mb-5 h-16 w-16 rounded-lg bg-primary text-on-primary flex items-center justify-center"
             >
               <Sparkles size={30} className="animate-pulse" />
             </div>
 
-            <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#6F8F72] dark:text-[#D6B56D]">
-              AI Receipt Scanner
-            </p>
 
-            <h2 className="mt-2 text-xl font-black text-[#263B2B] dark:text-[#F4E7C5]">
+            <h2 className="mt-2 text-xl font-semibold text-ink">
               AI đang phân tích hóa đơn
             </h2>
 
-            <p className="mt-2 text-sm font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/65">
+            <p className="mt-2 text-sm font-normal text-muted">
               Hệ thống đang nhận diện nội dung, ngày tháng, tổng tiền và các
               dòng giao dịch.
             </p>
 
-            <div className="mt-6 h-2 overflow-hidden rounded-full bg-[#F4E7C5] dark:bg-[#F4E7C5]/10">
-              <div className="h-full w-1/2 rounded-full bg-[#C86B3C] animate-pulse" />
+            <div className="mt-6 h-2 overflow-hidden rounded-full bg-subtle">
+              <div className="h-full w-1/2 rounded-full bg-primary animate-pulse" />
             </div>
           </div>
         </div>
@@ -181,38 +169,25 @@ export default function CameraModal({
 
   return (
     <div
-      className="fixed inset-0 z-[300] flex items-center justify-center
-      bg-[#263B2B]/80 backdrop-blur-xl p-4"
+      className="fixed inset-0 z-[300] flex items-center justify-center bg-scrim p-4"
     >
       <div
-        className="relative flex w-full max-w-lg max-h-[92vh] flex-col overflow-hidden
-        rounded-[2rem]
-        bg-[#FFF9E8] dark:bg-[#263B2B]
-        border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-        shadow-[0_30px_90px_rgba(0,0,0,0.38)]"
+        className="relative flex w-full max-w-lg max-h-[92vh] flex-col overflow-hidden rounded-xl bg-surface border border-line shadow-overlay"
       >
-        <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/16 blur-3xl" />
-        <div className="pointer-events-none absolute inset-0 opacity-[0.06] bg-[radial-gradient(circle_at_1px_1px,#263B2B_1px,transparent_0)] [background-size:16px_16px]" />
 
         {/* Header */}
         <div
-          className="relative z-10 flex items-center justify-between gap-4
-          border-b border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-          px-5 py-4"
+          className="relative z-10 flex items-center justify-between gap-4 border-b border-line px-5 py-4"
         >
           <div className="flex items-center gap-3">
             <div
-              className="h-11 w-11 rounded-2xl
-              bg-[#C86B3C] text-[#FFF4D8]
-              flex items-center justify-center
-              shadow-[0_10px_24px_rgba(200,107,60,0.28)]"
+              className="h-11 w-11 rounded-lg bg-primary text-on-primary flex items-center justify-center"
             >
               <ScanLine size={22} />
             </div>
 
             <div>
-              <h2 className="text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
+              <h2 className="text-base font-semibold text-ink">
                 Quét hóa đơn
               </h2>
             </div>
@@ -220,13 +195,7 @@ export default function CameraModal({
 
           <button
             onClick={handleClose}
-            className="h-10 w-10 rounded-2xl
-            bg-[#F4E7C5]/70 text-[#263B2B]
-            hover:bg-[#C86B3C] hover:text-[#FFF4D8]
-            dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]
-            dark:hover:bg-[#C86B3C]
-            transition-all active:scale-95
-            flex items-center justify-center"
+            className="h-10 w-10 rounded-lg bg-subtle text-ink hover:bg-subtle hover:text-ink transition-all flex items-center justify-center"
           >
             <X size={21} />
           </button>
@@ -237,38 +206,29 @@ export default function CameraModal({
           {isDesktopCameraOpen ? (
             <div className="space-y-4">
               <div
-                className="relative overflow-hidden rounded-[2rem]
-                border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-                bg-[#263B2B]"
+                className="relative overflow-hidden rounded-xl border border-line bg-primary"
               >
                 <video
                   ref={videoRef}
                   autoPlay
                   playsInline
-                  className="w-full rounded-[2rem]"
+                  className="w-full rounded-xl"
                 />
 
-                <div className="pointer-events-none absolute inset-4 rounded-[1.5rem] border border-[#FFF4D8]/35" />
+                <div className="pointer-events-none absolute inset-4 rounded-xl border border-on-primary/20" />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <button
                   onClick={capturePhoto}
-                  className="rounded-2xl bg-[#C86B3C] py-4
-                  text-xs font-black uppercase tracking-widest text-[#FFF4D8]
-                  shadow-[0_12px_28px_rgba(200,107,60,0.28)]
-                  hover:bg-[#9F4D2E] active:scale-95 transition-all"
+                  className="rounded-lg bg-primary py-4 text-sm font-medium text-on-primary hover:bg-primary-strong transition-all"
                 >
                   Chụp ảnh
                 </button>
 
                 <button
                   onClick={closeDesktopCamera}
-                  className="rounded-2xl bg-[#F4E7C5] py-4
-                  text-xs font-black uppercase tracking-widest text-[#9F4D2E]
-                  border border-[#D6B56D]/45
-                  hover:bg-[#E7C87D]/55 active:scale-95 transition-all
-                  dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5] dark:border-[#F4E7C5]/10"
+                  className="rounded-lg bg-subtle py-4 text-sm font-medium text-primary border border-line hover:bg-subtle transition-all"
                 >
                   Hủy
                 </button>
@@ -290,12 +250,12 @@ export default function CameraModal({
                       }
                     }}
                     className={`w-full flex items-center justify-center gap-3
-                    rounded-2xl py-4 text-xs font-black uppercase tracking-widest
-                    transition-all active:scale-95
+                    rounded-lg py-4 text-sm font-medium  
+                    transition-all 
                     ${
                       hasCamera
-                        ? "bg-[#C86B3C] text-[#FFF4D8] hover:bg-[#9F4D2E] shadow-[0_12px_28px_rgba(200,107,60,0.28)]"
-                        : "bg-[#7A6F45]/20 text-[#7A6F45] cursor-not-allowed opacity-60"
+                        ? "bg-primary text-on-primary hover:bg-primary-strong "
+                        : "bg-primary-soft text-muted cursor-not-allowed opacity-60"
                     }`}
                   >
                     <CameraIcon size={22} />
@@ -303,9 +263,9 @@ export default function CameraModal({
                   </button>
 
                   {!hasCamera && (
-                    <div className="mt-3 flex items-center justify-center gap-1 text-[#C86B3C]">
+                    <div className="mt-3 flex items-center justify-center gap-1 text-primary">
                       <AlertCircle size={14} />
-                      <span className="text-xs font-bold">
+                      <span className="text-sm font-medium">
                         Thiết bị không hỗ trợ chụp ảnh!
                       </span>
                     </div>
@@ -314,13 +274,7 @@ export default function CameraModal({
 
                 <button
                   onClick={() => galleryInputRef.current?.click()}
-                  className="w-full flex items-center justify-center gap-3
-                  rounded-2xl py-4
-                  bg-[#6F8F72] text-[#FFF4D8]
-                  text-xs font-black uppercase tracking-widest
-                  hover:bg-[#55745A]
-                  shadow-[0_12px_28px_rgba(111,143,114,0.26)]
-                  transition-all active:scale-95"
+                  className="w-full flex items-center justify-center gap-3 rounded-lg py-4 bg-primary text-on-primary text-sm font-medium hover:bg-primary-strong transition-all"
                 >
                   <ImageIcon size={22} />
                   Chọn từ thư viện / máy tính

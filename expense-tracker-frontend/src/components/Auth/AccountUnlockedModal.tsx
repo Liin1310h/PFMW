@@ -1,3 +1,5 @@
+import { useTranslation } from "../../hook/useTranslation";
+import { getT } from "../../utils/i18n";
 import { useEffect, useState } from "react";
 import { CheckCircle2, LogIn, X } from "lucide-react";
 import {
@@ -6,9 +8,10 @@ import {
 } from "../../events/authEvents";
 
 export default function AccountUnlockedModal() {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState(
-    "Tài khoản của bạn đã được mở khóa. Bạn có thể đăng nhập lại.",
+    t.common.yourAccountHasBeenUnlockedYou,
   );
 
   useEffect(() => {
@@ -24,7 +27,7 @@ export default function AccountUnlockedModal() {
 
       const eventMessage =
         customEvent.detail?.message ||
-        "Tài khoản của bạn đã được mở khóa. Bạn có thể đăng nhập lại.";
+        getT().common.yourAccountHasBeenUnlockedYou;
 
       setMessage(eventMessage);
       sessionStorage.setItem("account_unlocked_message", eventMessage);
@@ -52,42 +55,41 @@ export default function AccountUnlockedModal() {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/60 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-green-200 bg-white p-6 shadow-2xl">
+    <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-scrim px-4">
+      <div className="w-full max-w-md rounded-lg border border-line bg-surface p-6 shadow-overlay">
         <div className="flex justify-end">
           <button
             onClick={handleClose}
-            className="rounded-full p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+            className="rounded-full p-1 text-muted transition hover:bg-subtle hover:text-ink"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <div className="mb-4 flex justify-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
-            <CheckCircle2 className="h-8 w-8 text-green-600" />
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary-soft">
+            <CheckCircle2 className="h-8 w-8 text-primary" />
           </div>
         </div>
 
-        <h2 className="text-center text-xl font-bold text-gray-900">
-          Tài khoản đã được mở khóa
+        <h2 className="text-center text-xl font-medium text-ink">
+          {t.authPage.accountUnlocked}
         </h2>
 
-        <p className="mt-3 text-center text-sm leading-6 text-gray-600">
+        <p className="mt-3 text-center text-sm leading-6 text-muted">
           {message}
         </p>
 
-        <div className="mt-6 rounded-xl bg-green-50 p-3 text-sm text-green-700">
-          Bạn có thể đăng nhập lại và tiếp tục sử dụng các chức năng của hệ
-          thống.
+        <div className="mt-6 rounded-xl bg-primary-soft p-3 text-sm text-primary">
+          {t.authPage.youCanSignInAgainAnd}
         </div>
 
         <button
           onClick={handleGoToLogin}
-          className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-green-700"
+          className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-normal text-on-primary transition hover:bg-primary"
         >
           <LogIn className="h-4 w-4" />
-          Đăng nhập lại
+          {t.authPage.signInAgain}
         </button>
       </div>
     </div>

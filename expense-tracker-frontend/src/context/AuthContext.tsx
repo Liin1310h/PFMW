@@ -1,3 +1,4 @@
+import { clearSurveySkip } from "../utils/surveySkip";
 import { createContext, useContext, useEffect, useState } from "react";
 
 interface User {
@@ -30,6 +31,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const logout = () => {
     setUser(null);
     localStorage.removeItem("user");
+    clearSurveySkip();
   };
   return (
     <AuthContext.Provider

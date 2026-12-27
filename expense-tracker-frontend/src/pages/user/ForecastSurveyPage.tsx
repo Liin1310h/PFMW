@@ -12,9 +12,12 @@ import type {
   SaveForecastSurveyPayload,
 } from "../../types/forecastSurvey";
 import { useSettings } from "../../context/SettingsContext";
+import { useTranslation } from "../../hook/useTranslation";
 import { getErrorMessage } from "../../utils/getErrorMessage";
+import { clearSurveySkip, skipSurvey } from "../../utils/surveySkip";
 import {
   formatInputByCurrency,
+  formatNumberForInput,
   parseInputToNumber,
 } from "../../utils/currencyFormatter";
 import { CURRENCIES } from "../../constants/currencies";
@@ -35,6 +38,7 @@ export default function ForecastSurveyPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { currency: settingsCurrency } = useSettings();
+  const { t, language } = useTranslation();
 
   const [survey, setSurvey] = useState<ForecastSurvey | null>(null);
 
@@ -62,7 +66,7 @@ export default function ForecastSurveyPage() {
     const from = state?.from;
 
     if (!from?.pathname || from.pathname === "/onboarding") {
-      return "/";
+      return "/dashboard";
     }
 
     return `${from.pathname}${from.search ?? ""}${from.hash ?? ""}`;
@@ -89,8 +93,8 @@ export default function ForecastSurveyPage() {
 
         setMonthlyBudget(
           result.monthlyVariableBudget > 0
-            ? formatInputByCurrency(
-                String(result.monthlyVariableBudget),
+            ? formatNumberForInput(
+                result.monthlyVariableBudget,
                 nextCurrency,
               )
             : "",
@@ -111,7 +115,7 @@ export default function ForecastSurveyPage() {
         console.error("Load forecast survey error:", error);
 
         if (!cancelled) {
-          toast.error(getErrorMessage(error, "Không thể tải phiếu khảo sát."));
+          toast.error(getErrorMessage(error, t.survey.loadError));
         }
       } finally {
         if (!cancelled) {
@@ -125,7 +129,7 @@ export default function ForecastSurveyPage() {
     return () => {
       cancelled = true;
     };
-  }, [settingsCurrency]);
+  }, [settingsCurrency, t]);
 
   const handleCurrencyChange = (nextCurrency: string) => {
     const currentValue = parseInputToNumber(monthlyBudget, selectedCurrency);
@@ -134,7 +138,7 @@ export default function ForecastSurveyPage() {
 
     setMonthlyBudget(
       currentValue > 0
-        ? formatInputByCurrency(String(currentValue), nextCurrency)
+        ? formatNumberForInput(currentValue, nextCurrency)
         : "",
     );
   };
@@ -170,7 +174,7 @@ export default function ForecastSurveyPage() {
     const budget = parseInputToNumber(monthlyBudget, selectedCurrency);
 
     if (!Number.isFinite(budget) || budget <= 0) {
-      toast.error("Vui lòng nhập số tiền chi tiêu cá nhân mỗi tháng.");
+      toast.error(t.survey.needAmount);
       return;
     }
 
@@ -178,7 +182,7 @@ export default function ForecastSurveyPage() {
       weekendMultiplier < MIN_WEEKEND_MULTIPLIER ||
       weekendMultiplier > MAX_WEEKEND_MULTIPLIER
     ) {
-      toast.error("Hệ số chi tiêu cuối tuần phải từ 0.1 đến 5.");
+      toast.error(t.survey.badMultiplier);
       return;
     }
 
@@ -187,7 +191,7 @@ export default function ForecastSurveyPage() {
       activeSpendingDays < 1 ||
       activeSpendingDays > 7
     ) {
-      toast.error("Số ngày tiêu tiền trong tuần phải từ 1 đến 7.");
+      toast.error(t.survey.badDays);
       return;
     }
 
@@ -208,10 +212,9 @@ export default function ForecastSurveyPage() {
 
       setSurvey(result);
 
+      clearSurveySkip();
       toast.success(
-        isEditing
-          ? "Đã cập nhật phiếu khảo sát."
-          : "Đã hoàn thành phiếu khảo sát.",
+        isEditing ? t.survey.updated : t.survey.completed,
       );
 
       navigate(targetPath, {
@@ -220,11 +223,19 @@ export default function ForecastSurveyPage() {
     } catch (error) {
       console.error("Save forecast survey error:", error);
 
-      toast.error(getErrorMessage(error, "Không thể lưu phiếu khảo sát."));
+      toast.error(getErrorMessage(error, t.survey.saveError));
     } finally {
       setSubmitting(false);
     }
   };
+
+  const handleSkip = () => {
+    if (!isEditing) skipSurvey();
+    navigate(targetPath, { replace: true });
+  };
+
+  const formatTimes = (value: number) =>
+    `${value.toLocaleString(language === "vi" ? "vi-VN" : "en-US")} ${t.survey.times}`;
 
   if (loading) {
     return <SurveyPageSkeleton />;
@@ -232,53 +243,33 @@ export default function ForecastSurveyPage() {
 
   return (
     <div
-      className="min-h-screen bg-[#F4E7C5]
-       dark:bg-[#1D3023] pt-3"
+      className="min-h-screen bg-subtle pt-3"
     >
       <main
-        className="mx-auto w-full max-w-3xl
-        rounded-[2rem] border
-        border-[#D6B56D]/45
-        bg-[#FFF9E8] p-2
-        shadow-[0_24px_70px_rgba(38,59,43,0.14)]
-        dark:border-[#F4E7C5]/10
-        dark:bg-[#263B2B]
-        sm:p-4"
+        className="mx-auto w-full max-w-3xl rounded-xl border border-line bg-surface p-2 shadow-overlay sm:p-4"
       >
         <header className="text-center">
           <h1
-            className="text-2xl font-black
-            text-[#263B2B]
-            dark:text-[#F4E7C5]
-            sm:text-3xl"
+            className="text-2xl font-semibold text-ink sm:text-3xl"
           >
-            Phiếu khảo sát
+            {t.survey.title}
           </h1>
 
           <p
-            className="mx-auto mt-3 max-w-xl
-            text-sm font-semibold leading-6
-            text-[#7A6F45]
-            dark:text-[#F4E7C5]/55"
+            className="mx-auto mt-3 max-w-xl text-sm font-normal leading-6 text-muted"
           >
-            Thông tin này chỉ được dùng để phục vụ cho việc dự báo xu hướng chi
-            tiêu.
+            {t.survey.intro}
           </p>
         </header>
 
         <div className="mt-3 space-y-3">
           <SurveyQuestion
             number={1}
-            title="Mỗi tháng bạn dành bao nhiêu tiền cho chi tiêu cá nhân?"
-            hint="Không bao gồm các khoản cố định như tiền nhà hoặc hóa đơn định kỳ."
+            title={t.survey.q1}
+            hint={t.survey.q1Hint}
           >
             <div
-              className="flex items-stretch gap-3
-              rounded-2xl border
-              border-[#D6B56D]/40
-              bg-[#F4E7C5]/45 p-2
-              dark:border-[#F4E7C5]/10
-              dark:bg-[#F4E7C5]/5"
+              className="flex items-stretch gap-3 rounded-lg border border-line bg-subtle p-2"
             >
               <input
                 type="text"
@@ -289,31 +280,18 @@ export default function ForecastSurveyPage() {
                   )
                 }
                 inputMode="decimal"
-                placeholder="Nhập số tiền"
+                aria-label={t.survey.q1}
+                placeholder={t.survey.amountPlaceholder}
                 disabled={submitting}
-                className="min-w-0 flex-1
-                bg-transparent p-2
-                text-lg font-black
-                text-[#263B2B] outline-none
-                placeholder:text-[#7A6F45]/45
-                disabled:opacity-60
-                dark:text-[#F4E7C5]
-                dark:placeholder:text-[#F4E7C5]/30"
+                className="min-w-0 flex-1 bg-transparent p-2 text-lg font-semibold text-ink outline-none placeholder:text-muted disabled:opacity-60"
               />
 
               <select
+                aria-label={t.survey.currency}
                 value={selectedCurrency}
                 onChange={(event) => handleCurrencyChange(event.target.value)}
                 disabled={submitting}
-                className="rounded-xl border
-                border-[#D6B56D]/45
-                bg-[#FFF9E8] px-3
-                text-sm font-black
-                text-[#9F4D2E] outline-none
-                disabled:opacity-60
-                dark:border-[#F4E7C5]/10
-                dark:bg-[#263B2B]
-                dark:text-[#D6B56D]"
+                className="rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-primary outline-none disabled:opacity-60"
               >
                 {CURRENCIES.map((item) => (
                   <option key={item.code} value={item.code}>
@@ -326,35 +304,25 @@ export default function ForecastSurveyPage() {
 
           <SurveyQuestion
             number={2}
-            title="Trung bình một ngày cuối tuần, bạn chi tiêu gấp bao nhiêu lần một ngày trong tuần?"
+            title={t.survey.q2}
           >
             <div
-              className="rounded-2xl border
-              border-[#D6B56D]/40
-              bg-[#F4E7C5]/45 p-3
-              dark:border-[#F4E7C5]/10
-              dark:bg-[#F4E7C5]/5"
+              className="rounded-lg border border-line bg-subtle p-3"
             >
               <div
-                className="flex flex-col
-                gap-2 sm:flex-row
-                sm:items-center
-                sm:justify-between"
+                className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
               >
                 <p
-                  className="text-sm font-black
-                    text-[#263B2B]
-                    dark:text-[#F4E7C5]"
+                  className="text-sm font-semibold text-ink"
                 >
-                  {getWeekendSpendingLabel(weekendMultiplier)}
+                  {t.survey[getWeekendSpendingKey(weekendMultiplier)]}
                 </p>
 
                 <div
-                  className="flex items-center
-                  gap-2 self-start
-                  sm:self-auto"
+                  className="flex items-center gap-2 self-start sm:self-auto"
                 >
                   <input
+                    aria-label={t.survey.q2}
                     type="number"
                     min={MIN_WEEKEND_MULTIPLIER}
                     max={MAX_WEEKEND_MULTIPLIER}
@@ -364,30 +332,19 @@ export default function ForecastSurveyPage() {
                       handleWeekendMultiplierChange(Number(event.target.value))
                     }
                     disabled={submitting}
-                    className="w-20 rounded-xl
-                    border border-[#D6B56D]/45
-                    bg-[#FFF9E8] px-3 py-2
-                    text-center text-sm
-                    font-black text-[#C86B3C]
-                    outline-none
-                    focus:ring-2
-                    focus:ring-[#C86B3C]/20
-                    disabled:opacity-60
-                    dark:border-[#F4E7C5]/10
-                    dark:bg-[#263B2B]"
+                    className="w-20 rounded-xl border border-line bg-surface px-3 py-2 text-center text-sm font-semibold text-primary outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-60"
                   />
 
                   <span
-                    className="text-sm
-                    font-black text-[#7A6F45]
-                    dark:text-[#F4E7C5]/55"
+                    className="text-sm font-semibold text-muted"
                   >
-                    lần
+                    {t.survey.times}
                   </span>
                 </div>
               </div>
 
               <input
+                aria-label={t.survey.q2}
                 type="range"
                 min={MIN_WEEKEND_MULTIPLIER}
                 max={MAX_WEEKEND_MULTIPLIER}
@@ -397,32 +354,25 @@ export default function ForecastSurveyPage() {
                   handleWeekendMultiplierChange(Number(event.target.value))
                 }
                 disabled={submitting}
-                className="mt-2 w-full
-                accent-[#C86B3C]
-                disabled:cursor-not-allowed
-                disabled:opacity-60"
+                className="mt-2 w-full accent-primary disabled:cursor-not-allowed disabled:opacity-60"
               />
 
               <div
-                className="mt-2 grid
-                grid-cols-3 gap-2
-                text-[10px] font-bold
-                text-[#7A6F45]
-                dark:text-[#F4E7C5]/45"
+                className="mt-2 grid grid-cols-3 gap-2 text-sm font-medium text-muted"
               >
                 <span>
-                  0.1 lần
-                  <span className="block">Gần như không chi</span>
+                  {formatTimes(MIN_WEEKEND_MULTIPLIER)}
+                  <span className="block">{t.survey.lowLabel}</span>
                 </span>
 
                 <span className="text-center">
-                  1 lần
-                  <span className="block">Tương đương</span>
+                  {formatTimes(1)}
+                  <span className="block">{t.survey.midLabel}</span>
                 </span>
 
                 <span className="text-right">
-                  5 lần
-                  <span className="block">Cao hơn nhiều</span>
+                  {formatTimes(MAX_WEEKEND_MULTIPLIER)}
+                  <span className="block">{t.survey.highLabel}</span>
                 </span>
               </div>
             </div>
@@ -430,17 +380,13 @@ export default function ForecastSurveyPage() {
 
           <SurveyQuestion
             number={3}
-            title="Bạn thường tiêu tiền bao nhiêu ngày trong tuần?"
+            title={t.survey.q3}
           >
             <div
-              className="flex items-center gap-3
-              rounded-2xl border
-              border-[#D6B56D]/40
-              bg-[#F4E7C5]/45 p-3
-              dark:border-[#F4E7C5]/10
-              dark:bg-[#F4E7C5]/5"
+              className="flex items-center gap-3 rounded-lg border border-line bg-subtle p-3"
             >
               <input
+                aria-label={t.survey.q3}
                 type="number"
                 min={1}
                 max={7}
@@ -450,56 +396,40 @@ export default function ForecastSurveyPage() {
                   handleActiveSpendingDaysChange(event.target.value)
                 }
                 disabled={submitting}
-                className="w-24 rounded-xl
-                border border-[#D6B56D]/45
-                bg-[#FFF9E8] px-4 py-3
-                text-center text-lg font-black
-                text-[#263B2B] outline-none
-                focus:ring-2
-                focus:ring-[#C86B3C]/20
-                disabled:opacity-60
-                dark:border-[#F4E7C5]/10
-                dark:bg-[#263B2B]
-                dark:text-[#F4E7C5]"
+                className="w-24 rounded-xl border border-line bg-surface px-4 py-3 text-center text-lg font-semibold text-ink outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-60"
               />
 
               <span
-                className="text-sm font-black
-                text-[#7A6F45]
-                dark:text-[#F4E7C5]/60"
+                className="text-sm font-semibold text-muted"
               >
-                /7 ngày
+                {t.survey.ofWeek}
               </span>
             </div>
           </SurveyQuestion>
         </div>
 
         <div
-          className="mt-3 flex
-          justify-end"
+          className="mt-3 flex flex-col-reverse justify-end gap-2 sm:flex-row"
         >
+          <button
+            type="button"
+            onClick={handleSkip}
+            disabled={submitting}
+            className="btn-secondary min-h-12 px-7"
+          >
+            {isEditing ? t.common.cancel : t.survey.skip}
+          </button>
           <button
             type="button"
             onClick={() => void handleSubmit()}
             disabled={submitting}
-            className="inline-flex w-full
-            items-center justify-center
-            gap-2 rounded-2xl
-            bg-[#C86B3C] px-7 py-4
-            text-xs font-black uppercase
-            tracking-wider
-            text-[#FFF4D8]
-            transition-all
-            hover:bg-[#9F4D2E]
-            disabled:cursor-not-allowed
-            disabled:opacity-60
-            sm:w-auto"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-7 py-4 text-sm font-medium text-on-primary transition-all hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
           >
             {submitting
-              ? "Đang lưu..."
+              ? t.quick.saving
               : isEditing
-                ? "Lưu thay đổi"
-                : "Hoàn thành"}
+                ? t.common.saveChanges
+                : t.survey.done}
 
             {!submitting && <ArrowRight size={18} />}
           </button>
@@ -522,41 +452,25 @@ function SurveyQuestion({
 }) {
   return (
     <section
-      className="rounded-[1.5rem]
-      border border-[#D6B56D]/35
-      bg-white/35 p-4
-      dark:border-[#F4E7C5]/10
-      dark:bg-white/[0.03]
-      sm:p-5"
+      className="rounded-xl border border-line bg-surface p-4 sm:p-5"
     >
       <div className="flex items-start gap-3">
         <span
-          className="flex h-8 w-8
-          shrink-0 items-center
-          justify-center rounded-full
-          bg-[#6F8F72]
-          text-xs font-black
-          text-[#FFF4D8]"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-on-primary"
         >
           {number}
         </span>
 
         <div className="min-w-0 flex-1">
           <h2
-            className="text-sm font-black
-            leading-6 text-[#263B2B]
-            dark:text-[#F4E7C5]
-            sm:text-base"
+            className="text-sm font-semibold leading-6 text-ink sm:text-base"
           >
             {title}
           </h2>
 
           {hint && (
             <p
-              className="mt-1 text-xs
-              font-semibold leading-5
-              text-[#7A6F45]
-              dark:text-[#F4E7C5]/45"
+              className="mt-1 text-sm font-medium leading-5 text-muted"
             >
               {hint}
             </p>
@@ -570,58 +484,48 @@ function SurveyQuestion({
 }
 
 function SurveyPageSkeleton() {
+  const { t } = useTranslation();
   return (
     <div
-      className="flex min-h-screen
-      items-center justify-center
-      bg-[#F4E7C5]
-      dark:bg-[#1D3023]"
+      className="flex min-h-screen items-center justify-center bg-subtle"
     >
       <div className="text-center">
         <div
-          className="mx-auto h-12 w-12
-          animate-spin rounded-full
-          border-4
-          border-[#D6B56D]/35
-          border-t-[#C86B3C]"
+          className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-line border-t-primary"
         />
 
         <p
-          className="mt-4 text-[10px]
-          font-black uppercase
-          tracking-[0.2em]
-          text-[#6F8F72]
-          dark:text-[#D6B56D]"
+          className="mt-4 text-sm font-medium text-muted"
         >
-          Đang tải phiếu khảo sát
+          {t.survey.loading}
         </p>
       </div>
     </div>
   );
 }
 
-function getWeekendSpendingLabel(multiplier: number) {
+function getWeekendSpendingKey(multiplier: number) {
   if (multiplier <= 0.3) {
-    return "Cuối tuần gần như không chi tiêu";
+    return "w1";
   }
 
   if (multiplier < 0.9) {
-    return "Cuối tuần chi ít hơn ngày thường";
+    return "w2";
   }
 
   if (multiplier <= 1.1) {
-    return "Cuối tuần chi tương đương ngày thường";
+    return "w3";
   }
 
   if (multiplier < 2) {
-    return "Cuối tuần chi cao hơn một chút";
+    return "w4";
   }
 
   if (multiplier < 4) {
-    return "Cuối tuần chi cao hơn nhiều";
+    return "w5";
   }
 
-  return "Cuối tuần thường có khoản chi lớn";
+  return "w6";
 }
 
 function clamp(value: number, min: number, max: number) {

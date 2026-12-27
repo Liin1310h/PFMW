@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { fillText, getT } from "../../utils/i18n";
+import { useEffect, useMemo, useState } from "react";
 
 import { ChevronDown, ChevronRight, LayoutGrid, Target, X } from "lucide-react";
 
@@ -9,6 +10,7 @@ import { useSettings } from "../../context/SettingsContext";
 
 import {
   formatInputByCurrency,
+  formatNumberForInput,
   parseInputToNumber,
 } from "../../utils/currencyFormatter";
 
@@ -16,14 +18,18 @@ import type { Category } from "../../types/category";
 
 import type {
   CreateDefaultBudgetRequest,
-  DefaultBudgetDto,
 } from "../../types/budget";
 
 import { getDefaultBudgets } from "../../services/defaultBudgetService";
-
-interface CategoryNode extends Category {
-  children: Category[];
-}
+import { AmountInput, CategoryIdentity, Field } from "./DefaultBudgetFields";
+import {
+  buildExpenseCategoryTree,
+  getActiveDefaultBudgets,
+  inputClass,
+  isAggregateParentBudget,
+  type CategoryNode,
+} from "./defaultBudgetHelpers";
+import ModalPortal from "../Base/ModalPortal";
 
 interface Props {
   isOpen: boolean;
@@ -85,59 +91,10 @@ export default function DefaultBudgetModal({
 
   const [submitting, setSubmitting] = useState(false);
 
-  const categoryTree = useMemo<CategoryNode[]>(() => {
-    const expenseCategories = categories.filter(
-      (category) => category.type === 1 && !category.isArchived,
-    );
-
-    const categoryMap = new Map<number, CategoryNode>();
-
-    expenseCategories.forEach((category) => {
-      categoryMap.set(category.id, {
-        ...category,
-        children: [],
-      });
-    });
-
-    const roots: CategoryNode[] = [];
-
-    categoryMap.forEach((category) => {
-      if (
-        category.parentCategoryId !== null &&
-        categoryMap.has(category.parentCategoryId)
-      ) {
-        categoryMap.get(category.parentCategoryId)!.children.push(category);
-
-        return;
-      }
-
-      roots.push(category);
-    });
-
-    const sortItems = (items: CategoryNode[]) => {
-      items.sort((first, second) => {
-        if (first.isFallback !== second.isFallback) {
-          return first.isFallback ? 1 : -1;
-        }
-
-        return first.name.localeCompare(second.name, "vi");
-      });
-
-      items.forEach((item) => {
-        item.children.sort((first, second) => {
-          if (first.isFallback !== second.isFallback) {
-            return first.isFallback ? 1 : -1;
-          }
-
-          return first.name.localeCompare(second.name, "vi");
-        });
-      });
-    };
-
-    sortItems(roots);
-
-    return roots;
-  }, [categories]);
+  const categoryTree = useMemo(
+    () => buildExpenseCategoryTree(categories),
+    [categories],
+  );
 
   useEffect(() => {
     if (!isOpen) {
@@ -193,8 +150,8 @@ export default function DefaultBudgetModal({
             return;
           }
 
-          nextAmounts[budget.userCategoryId] = formatInputByCurrency(
-            amount.toString(),
+          nextAmounts[budget.userCategoryId] = formatNumberForInput(
+            amount,
             loadedCurrency,
           );
         });
@@ -263,7 +220,7 @@ export default function DefaultBudgetModal({
         console.error("Load default budgets error:", error);
 
         if (!cancelled) {
-          toast.error("Không thể tải ngân sách mặc định đã thiết lập.");
+          toast.error(getT().budget.couldNotLoadYourDefaultBudgets);
         }
       } finally {
         if (!cancelled) {
@@ -453,7 +410,7 @@ export default function DefaultBudgetModal({
 
       if (childrenTotal > parentAmount) {
         toast.error(
-          `Tổng ngân sách con của "${parent.name}" không được vượt quá ngân sách cha.`,
+          fillText(t.budget.theSubcategoryBudgetsOfCannotAdd, parent.name),
         );
 
         return false;
@@ -465,13 +422,13 @@ export default function DefaultBudgetModal({
 
   const handleSave = async () => {
     if (!effectiveFromMonth) {
-      toast.error("Vui lòng chọn tháng bắt đầu.");
+      toast.error(t.budget.chooseAStartMonth);
 
       return;
     }
 
     if (effectiveToMonth && effectiveToMonth < effectiveFromMonth) {
-      toast.error("Tháng kết thúc không được trước tháng bắt đầu.");
+      toast.error(t.budget.theEndMonthCannotBeBefore);
 
       return;
     }
@@ -483,7 +440,7 @@ export default function DefaultBudgetModal({
     const requests = buildRequests();
 
     if (requests.length === 0) {
-      toast.error("Vui lòng nhập ít nhất một ngân sách.");
+      toast.error(t.budget.enterAtLeastOneBudget);
 
       return;
     }
@@ -493,13 +450,13 @@ export default function DefaultBudgetModal({
     try {
       await onSave(requests);
 
-      toast.success("Đã lưu ngân sách mặc định.");
+      toast.success(t.budget.defaultBudgetsSaved);
 
       onClose();
     } catch (error) {
       console.error("Save default budgets error:", error);
 
-      toast.error("Không thể lưu ngân sách mặc định.");
+      toast.error(t.budget.couldNotSaveTheDefaultBudgets);
     } finally {
       setSubmitting(false);
     }
@@ -510,10 +467,11 @@ export default function DefaultBudgetModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center overflow-hidden p-4">
+    <ModalPortal onClose={submitting ? undefined : onClose}>
+    <div className="absolute inset-0 flex items-center justify-center overflow-hidden p-4">
       {/* Backdrop */}
       <div
-        className="absolute inset-0 animate-in fade-in bg-[#FFF4D8]/85 dark:bg-[#1F2E24]/75 backdrop-blur-md duration-300"
+        className="absolute inset-0 bg-scrim duration-300"
         onClick={() => {
           if (!submitting) {
             onClose();
@@ -523,40 +481,24 @@ export default function DefaultBudgetModal({
 
       {/* Modal */}
       <div
-        className="relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden
-        rounded-[2.5rem]
-        border border-[#D6B56D]/50
-        bg-[#FFF9E8]
-        shadow-[0_30px_90px_rgba(0,0,0,0.38)]
-        animate-in zoom-in-95 duration-200
-        dark:border-[#F4E7C5]/10
-        dark:bg-[#263B2B]"
+        className="relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-overlay duration-200"
       >
-        <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
 
-        <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/16 blur-3xl" />
 
-        <div className="pointer-events-none absolute inset-0 opacity-[0.06] bg-[radial-gradient(circle_at_1px_1px,#263B2B_1px,transparent_0)] [background-size:16px_16px]" />
 
         {/* Header */}
         <div
-          className="relative z-10 flex items-center justify-between
-          border-b border-[#D6B56D]/35
-          bg-[#F4E7C5]/55 p-4
-          dark:border-[#F4E7C5]/10
-          dark:bg-[#F4E7C5]/10"
+          className="relative z-10 flex items-center justify-between border-b border-line bg-subtle p-4"
         >
           <div className="flex items-center gap-3">
             <div
-              className="rounded-2xl bg-[#C86B3C] p-2.5
-              text-[#FFF4D8]
-              shadow-[0_10px_24px_rgba(200,107,60,0.28)]"
+              className="rounded-lg bg-primary p-2.5 text-on-primary"
             >
               <Target size={20} />
             </div>
 
-            <h2 className="text-lg font-black uppercase tracking-tight text-[#263B2B] dark:text-[#F4E7C5]">
-              Ngân sách mặc định
+            <h2 className="text-lg font-semibold tracking-tight text-ink">
+              {t.budget.defaultBudgets}
             </h2>
           </div>
 
@@ -564,17 +506,7 @@ export default function DefaultBudgetModal({
             type="button"
             onClick={onClose}
             disabled={submitting}
-            className="flex h-10 w-10 items-center justify-center
-            rounded-2xl
-            bg-[#F4E7C5]/70
-            text-[#263B2B]
-            transition-all
-            hover:bg-[#C86B3C]
-            hover:text-[#FFF4D8]
-            active:scale-95
-            disabled:opacity-50
-            dark:bg-[#F4E7C5]/10
-            dark:text-[#F4E7C5]"
+            className="flex h-10 w-10 items-center justify-center rounded-lg bg-subtle text-ink transition-all hover:bg-subtle hover:text-ink disabled:opacity-50"
           >
             <X size={20} />
           </button>
@@ -582,13 +514,9 @@ export default function DefaultBudgetModal({
 
         {/* Config */}
         <div
-          className="relative z-10 grid grid-cols-1 gap-4
-          border-b border-[#D6B56D]/35
-          p-5
-          dark:border-[#F4E7C5]/10
-          md:grid-cols-2"
+          className="relative z-10 grid grid-cols-1 gap-4 border-b border-line p-5 md:grid-cols-2"
         >
-          <Field label="Hiệu lực từ">
+          <Field label={t.budget.validFrom}>
             <input
               type="month"
               lang="vi-VN"
@@ -598,7 +526,7 @@ export default function DefaultBudgetModal({
             />
           </Field>
 
-          <Field label="Hiệu lực đến">
+          <Field label={t.budget.validUntil}>
             <input
               type="month"
               lang="vi-VN"
@@ -613,12 +541,12 @@ export default function DefaultBudgetModal({
         {/* Category list */}
         <div className="relative z-10 flex-1 space-y-4 overflow-y-auto p-5 custom-scrollbar">
           {loadingDefaults ? (
-            <div className="py-16 text-center text-sm font-bold text-[#7A6F45] animate-pulse dark:text-[#F4E7C5]/50">
-              Đang tải ngân sách mặc định...
+            <div className="py-16 text-center text-sm font-medium text-muted animate-pulse">
+              {t.budget.loadingDefaultBudgets}
             </div>
           ) : categoryTree.length === 0 ? (
-            <div className="py-16 text-center text-sm font-bold text-[#7A6F45] dark:text-[#F4E7C5]/50">
-              Chưa có danh mục chi tiêu.
+            <div className="py-16 text-center text-sm font-medium text-muted">
+              {t.budget.noExpenseCategoriesYet}
             </div>
           ) : (
             categoryTree.map((parent) => {
@@ -639,25 +567,21 @@ export default function DefaultBudgetModal({
               const displayedParentAmount = manualParent
                 ? (amountByCategoryId[parent.id] ?? "")
                 : allChildrenAllocated
-                  ? formatInputByCurrency(childrenTotal.toString(), currency)
+                  ? formatNumberForInput(childrenTotal, currency)
                   : "";
 
               return (
                 <section
                   key={parent.id}
-                  className="overflow-hidden rounded-[2rem]
-                  border border-[#D6B56D]/40
-                  bg-[#FFF9E8]/85
-                  dark:border-[#F4E7C5]/10
-                  dark:bg-[#F4E7C5]/5"
+                  className="overflow-hidden rounded-xl border border-line bg-surface"
                 >
                   {/* Parent */}
-                  <div className="flex items-center p-4">
+                  <div className="flex flex-wrap items-center gap-y-3 p-4">
                     <button
                       type="button"
                       onClick={() => toggleParent(parent.id)}
                       disabled={parent.children.length === 0}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#7A6F45] disabled:opacity-30"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-muted disabled:opacity-30"
                     >
                       {parent.children.length > 0 ? (
                         expanded ? (
@@ -672,7 +596,7 @@ export default function DefaultBudgetModal({
 
                     <CategoryIdentity category={parent} />
 
-                    <div className="ml-auto w-44">
+                    <div className="w-full sm:ml-3 sm:w-44">
                       <AmountInput
                         value={displayedParentAmount}
                         currency={currency}
@@ -683,17 +607,17 @@ export default function DefaultBudgetModal({
                       />
 
                       {manualParent && hasChildBudgets ? (
-                        <p className="mt-1 text-right text-[9px] font-black uppercase text-[#6F8F72]">
-                          Tổng đã phân bổ:{" "}
-                          {formatInputByCurrency(
-                            childrenTotal.toString(),
+                        <p className="mt-1 text-right text-sm font-medium text-muted">
+                          {t.budget.totalAllocated}{" "}
+                          {formatNumberForInput(
+                            childrenTotal,
                             currency,
                           )}{" "}
                           {currency}
                         </p>
                       ) : allChildrenAllocated ? (
-                        <p className="mt-1 text-right text-[9px] font-black uppercase text-[#6F8F72]">
-                          Cộng từ tất cả danh mục con
+                        <p className="mt-1 text-right text-sm font-medium text-muted">
+                          {t.budget.sumOfAllSubcategories}
                         </p>
                       ) : null}
                     </div>
@@ -702,33 +626,22 @@ export default function DefaultBudgetModal({
                   {/* Children */}
                   {expanded && parent.children.length > 0 && (
                     <div
-                      className="space-y-2 border-t
-                        border-[#D6B56D]/25
-                        bg-[#F4E7C5]/25
-                        px-4 py-3
-                        dark:border-[#F4E7C5]/10
-                        dark:bg-[#F4E7C5]/5"
+                      className="space-y-2 border-t border-line bg-subtle px-4 py-3"
                     >
-                      <p className="mb-2 text-[9px] font-black uppercase tracking-widest text-[#7A6F45] dark:text-[#D6B56D]">
-                        Phân bổ theo danh mục con
+                      <p className="mb-2 text-sm font-medium text-muted">
+                        {t.budget.splitBySubcategory}
                       </p>
 
                       {parent.children.map((child) => (
                         <div
                           key={child.id}
-                          className="flex items-center gap-3
-                              rounded-2xl
-                              border border-[#D6B56D]/25
-                              bg-[#FFF9E8]/70
-                              px-3 py-3
-                              dark:border-[#F4E7C5]/10
-                              dark:bg-[#263B2B]/40"
+                          className="flex flex-col gap-3 rounded-lg border border-line bg-surface px-3 py-3 sm:flex-row sm:items-center"
                         >
-                          <div className="flex-1">
+                          <div className="min-w-0 sm:flex-1">
                             <CategoryIdentity category={child} small />
                           </div>
 
-                          <div className="w-40">
+                          <div className="w-full sm:w-40">
                             <AmountInput
                               value={amountByCategoryId[child.id] ?? ""}
                               currency={currency}
@@ -741,9 +654,8 @@ export default function DefaultBudgetModal({
                         </div>
                       ))}
 
-                      <p className="px-3 pt-1 text-[10px] font-semibold text-[#7A6F45]/70 dark:text-[#F4E7C5]/45">
-                        Danh mục con không được nhập ngân sách sẽ sử dụng cảnh
-                        báo theo ngân sách tổng của danh mục cha.
+                      <p className="px-3 pt-1 text-sm font-medium text-muted">
+                        {t.budget.subcategoriesWithoutABudgetUseThe}
                       </p>
                     </div>
                   )}
@@ -755,18 +667,12 @@ export default function DefaultBudgetModal({
 
         {/* Footer */}
         <div
-          className="relative z-10 flex flex-col-reverse gap-3
-          border-t border-[#D6B56D]/35
-          bg-[#F4E7C5]/40
-          p-5
-          dark:border-[#F4E7C5]/10
-          dark:bg-[#F4E7C5]/5
-          sm:flex-row sm:items-center sm:justify-between"
+          className="relative z-10 flex flex-col-reverse gap-3 border-t border-line bg-subtle p-5 sm:flex-row sm:items-center sm:justify-between"
         >
-          <p className="text-xs font-bold text-[#6F8F72] dark:text-[#D6B56D]">
-            Đã thiết lập{" "}
-            <strong className="text-[#C86B3C]">{selectedBudgetCount}</strong>{" "}
-            ngân sách
+          <p className="text-sm font-medium text-muted">
+            {t.budget.set}{" "}
+            <strong className="text-primary">{selectedBudgetCount}</strong>{" "}
+            {t.budget.budgets}
           </p>
 
           <div className="flex gap-3">
@@ -774,15 +680,7 @@ export default function DefaultBudgetModal({
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="rounded-2xl
-              bg-[#F4E7C5]/75
-              px-6 py-3.5
-              text-xs font-black uppercase
-              text-[#7A6F45]
-              transition-all
-              active:scale-95
-              disabled:opacity-50
-              dark:bg-[#F4E7C5]/10"
+              className="rounded-lg bg-subtle px-6 py-3.5 text-sm font-medium text-muted transition-all disabled:opacity-50"
             >
               {t.common.cancel}
             </button>
@@ -793,176 +691,14 @@ export default function DefaultBudgetModal({
               disabled={
                 loadingDefaults || submitting || selectedBudgetCount === 0
               }
-              className="rounded-2xl
-              bg-[#C86B3C]
-              px-8 py-3.5
-              text-xs font-black uppercase
-              text-[#FFF4D8]
-              shadow-[0_18px_45px_rgba(200,107,60,0.24)]
-              transition-all
-              hover:bg-[#9F4D2E]
-              active:scale-95
-              disabled:cursor-not-allowed
-              disabled:opacity-50"
+              className="rounded-lg bg-primary px-8 py-3.5 text-sm font-medium text-on-primary transition-all hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {submitting ? "Đang lưu..." : "Lưu ngân sách"}
+              {submitting ? t.quick.saving : t.budget.saveBudgets}
             </button>
           </div>
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }
-
-function getActiveDefaultBudgets(
-  budgets: DefaultBudgetDto[],
-  month: string,
-): DefaultBudgetDto[] {
-  const latestByCategoryId = new Map<number, DefaultBudgetDto>();
-
-  budgets
-    .filter((budget) => {
-      const startsOnOrBeforeMonth = budget.effectiveFromMonth <= month;
-
-      const hasNotExpired =
-        !budget.effectiveToMonth || budget.effectiveToMonth >= month;
-
-      return startsOnOrBeforeMonth && hasNotExpired;
-    })
-    .forEach((budget) => {
-      const current = latestByCategoryId.get(budget.userCategoryId);
-
-      if (!current || budget.effectiveFromMonth > current.effectiveFromMonth) {
-        latestByCategoryId.set(budget.userCategoryId, budget);
-      }
-    });
-
-  return Array.from(latestByCategoryId.values());
-}
-
-function isAggregateParentBudget(
-  budget: DefaultBudgetDto,
-  parent: CategoryNode,
-): boolean {
-  if (parent.children.length === 0) {
-    return false;
-  }
-
-  /*
-   * DTO ưu tiên cung cấp isGroupTotal.
-   * canEdit = false là phương án tương thích với DTO hiện tại,
-   * vì cha tổng hợp tự động không được chỉnh trực tiếp.
-   */
-  const groupTotalFlag = (
-    budget as DefaultBudgetDto & {
-      isGroupTotal?: boolean;
-    }
-  ).isGroupTotal;
-
-  return groupTotalFlag === true || budget.canEdit === false;
-}
-
-function CategoryIdentity({
-  category,
-  small = false,
-}: {
-  category: Category;
-  small?: boolean;
-}) {
-  return (
-    <div className="flex min-w-0 flex-1 items-center gap-3">
-      <div
-        className={`flex shrink-0 items-center justify-center rounded-2xl text-white ${
-          small ? "h-9 w-9" : "h-11 w-11"
-        }`}
-        style={{
-          backgroundColor: category.color || "#6F8F72",
-        }}
-      >
-        <LayoutGrid size={small ? 15 : 18} />
-      </div>
-
-      <div className="min-w-0">
-        <p className="truncate text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
-          {category.name}
-        </p>
-
-        {category.isFallback && (
-          <span className="text-[8px] font-black uppercase text-[#9F7A2F]">
-            Danh mục khác
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function AmountInput({
-  value,
-  currency,
-  placeholder,
-  disabled = false,
-  onChange,
-}: {
-  value: string;
-  currency: string;
-  placeholder: string;
-  disabled?: boolean;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="flex gap-1 items-center">
-      <input
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        inputMode="decimal"
-        className="w-full rounded-xl
-        border border-[#D6B56D]/40
-        bg-[#FFF9E8]
-        py-2.5 pl-9 pr-3
-        text-right text-sm font-black
-        text-[#263B2B]
-        outline-none
-        focus:ring-2 focus:ring-[#C86B3C]/25
-        disabled:cursor-not-allowed
-        disabled:bg-[#6F8F72]/10
-        disabled:text-[#6F8F72]
-        dark:border-[#F4E7C5]/10
-        dark:bg-[#263B2B]/60
-        dark:text-[#F4E7C5]"
-      />
-
-      <span className="mt-1 block text-right text-[8px] font-black uppercase text-[#7A6F45]/65">
-        {currency}
-      </span>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-2 block text-[10px] font-black uppercase tracking-wider text-[#6F8F72] dark:text-[#D6B56D]">
-        {label}
-      </span>
-
-      {children}
-    </label>
-  );
-}
-
-const inputClass = `
-  w-full rounded-2xl
-  border border-[#D6B56D]/40
-  bg-[#FFF9E8]
-  px-4 py-3
-  text-sm font-bold
-  text-[#263B2B]
-  outline-none
-  focus:ring-2 focus:ring-[#C86B3C]/25
-  dark:border-[#F4E7C5]/10
-  dark:bg-[#263B2B]/70
-  dark:text-[#F4E7C5]
-`;

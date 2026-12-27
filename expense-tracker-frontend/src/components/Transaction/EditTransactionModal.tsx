@@ -1,3 +1,4 @@
+import { getT } from "../../utils/i18n";
 import {
   type ComponentProps,
   type MouseEvent as ReactMouseEvent,
@@ -6,13 +7,12 @@ import {
   useMemo,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
 import { Loader2, RotateCcw, X } from "lucide-react";
 import toast from "react-hot-toast";
 
-import TransactionForm, {
-  type TransactionFormSubmitData,
-} from "./TransactionForm";
+import ModalPortal from "../Base/ModalPortal";
+import TransactionForm from "./TransactionForm";
+import type { TransactionFormSubmitData } from "./transactionFormTypes";
 
 import { getAccountDetail, getAccounts } from "../../services/accountsService";
 import { getCategories } from "../../services/categoriesService";
@@ -59,13 +59,6 @@ export default function EditTransactionModal({
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
-
-  /*
-   * Modal được portal vào vùng main của Layout.
-   * Layout cần có một phần tử:
-   * <main id="layout-main" className="relative ...">
-   */
-  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
 
   const transactionId = transactionData?.id ?? null;
 
@@ -149,7 +142,7 @@ export default function EditTransactionModal({
 
       const message = getErrorMessage(
         error,
-        "Không thể tải danh mục hoặc tài khoản.",
+        getT().common.couldNotLoadCategoriesOrAccounts,
       );
 
       setCategories([]);
@@ -170,56 +163,7 @@ export default function EditTransactionModal({
     void loadMetaData();
   }, [isOpen, transactionData, loadMetaData]);
 
-  useEffect(() => {
-    if (!isOpen) {
-      setPortalTarget(null);
-      return;
-    }
-
-    const target = document.getElementById("layout-main");
-
-    if (!target) {
-      console.error(
-        'Không tìm thấy #layout-main. Hãy thêm id="layout-main" vào thẻ main của Layout.',
-      );
-      return;
-    }
-
-    const previousPosition = target.style.position;
-    const previousOverflow = target.style.overflow;
-
-    if (window.getComputedStyle(target).position === "static") {
-      target.style.position = "relative";
-    }
-
-    target.style.overflow = "hidden";
-    setPortalTarget(target);
-
-    return () => {
-      target.style.position = previousPosition;
-      target.style.overflow = previousOverflow;
-    };
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !loading) {
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isOpen, loading, onClose]);
-
-  if (!isOpen || !transactionData || !portalTarget) {
+  if (!isOpen || !transactionData) {
     return null;
   }
 
@@ -279,6 +223,8 @@ export default function EditTransactionModal({
       console.error(t.transaction.errorChange, error);
 
       toast.error(getErrorMessage(error, t.transaction.errorChange));
+      // Ném tiếp để TransactionForm giữ lại ảnh đã chọn.
+      throw error;
     } finally {
       setLoading(false);
     }
@@ -290,40 +236,22 @@ export default function EditTransactionModal({
     }
   };
 
-  return createPortal(
+  return (
+    <ModalPortal onClose={loading ? undefined : onClose}>
     <div
-      className="absolute inset-0 z-[100] flex items-end
-      justify-center overflow-y-auto
-      bg-[#263B2B]/72 p-0 backdrop-blur-md
-      animate-in fade-in duration-300
-      sm:items-center sm:p-4"
+      className="absolute inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-scrim p-0 duration-300 sm:items-center sm:p-4"
       onClick={handleOverlayClick}
     >
       <div
-        className="relative flex max-h-full w-full min-w-0
-        flex-col overflow-hidden rounded-t-[2rem]
-        border border-[#D6B56D]/45
-        bg-[#FFF9E8]
-        shadow-[0_30px_90px_rgba(0,0,0,0.32)]
-        dark:border-[#F4E7C5]/10 dark:bg-[#1F2E24]
-        sm:max-h-[calc(100%_-_2rem)] sm:max-w-4xl
-        sm:rounded-[2rem]"
+        className="relative flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-t-xl border border-line bg-surface shadow-overlay sm:max-h-[calc(100%_-_2rem)] sm:max-w-4xl sm:rounded-xl"
       >
         {/* Header */}
         <div
-          className="z-20 flex shrink-0 items-center
-          justify-between border-b border-[#D6B56D]/35
-          bg-[#FFF9E8]/90 px-4 py-3
-          text-[#263B2B] backdrop-blur-md
-          dark:border-[#F4E7C5]/10
-          dark:bg-[#1F2E24]/90 dark:text-[#F4E7C5]"
+          className="z-20 flex shrink-0 items-center justify-between border-b border-line bg-surface px-4 py-3 text-ink"
         >
           <div>
-            <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#6F8F72] dark:text-[#D6B56D]">
-              Giao dịch #{transactionData.id}
-            </p>
 
-            <h2 className="mt-0.5 text-lg font-black uppercase tracking-tight">
+            <h2 className="mt-0.5 text-lg font-semibold tracking-tight">
               {t.transaction.update}
             </h2>
           </div>
@@ -332,55 +260,43 @@ export default function EditTransactionModal({
             type="button"
             onClick={onClose}
             disabled={loading}
-            className="flex h-10 w-10 items-center justify-center
-            rounded-2xl bg-[#F4E7C5]/70
-            text-[#263B2B] transition-all
-            hover:bg-[#C86B3C] hover:text-[#FFF4D8]
-            active:scale-95
-            disabled:cursor-not-allowed disabled:opacity-50
-            dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]
-            dark:hover:bg-[#C86B3C]"
-            aria-label="Đóng"
+            className="flex h-10 w-10 items-center justify-center rounded-lg bg-subtle text-ink transition-all hover:bg-subtle hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+            aria-label={t.common.close}
           >
             <X size={20} />
           </button>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 custom-scrollbar">
-          {metaLoading ? (
+          {metaLoading && accounts.length === 0 ? (
             <div
-              className="flex min-h-64 flex-col items-center
-              justify-center gap-3 text-[#6F8F72]"
+              className="flex min-h-64 flex-col items-center justify-center gap-3 text-muted"
             >
               <Loader2 size={28} className="animate-spin" />
 
-              <p className="text-xs font-black uppercase tracking-wider">
-                Đang tải dữ liệu giao dịch...
+              <p className="text-sm font-medium">
+                {t.transaction.loadingTransaction}
               </p>
             </div>
           ) : metaError ? (
             <div className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center">
-              <p className="max-w-md text-sm font-bold text-[#C86B3C]">
+              <p className="max-w-md text-sm font-medium text-primary">
                 {metaError}
               </p>
 
               <button
                 type="button"
                 onClick={() => void loadMetaData()}
-                className="inline-flex items-center gap-2 rounded-2xl
-                bg-[#6F8F72] px-4 py-3
-                text-xs font-black uppercase tracking-wider
-                text-[#FFF4D8] transition-all
-                hover:bg-[#55745A] active:scale-95"
+                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-medium text-on-primary transition-all hover:bg-primary-strong"
               >
                 <RotateCcw size={16} />
-                Tải lại
+                {t.transaction.reload}
               </button>
             </div>
           ) : accounts.length === 0 ? (
             <div className="py-16 text-center">
-              <p className="text-sm font-bold text-[#C86B3C]">
-                Không tìm thấy tài khoản của giao dịch.
+              <p className="text-sm font-medium text-primary">
+                {t.transaction.theAccountOfThisTransactionWas}
               </p>
             </div>
           ) : (
@@ -401,7 +317,7 @@ export default function EditTransactionModal({
           )}
         </div>
       </div>
-    </div>,
-    portalTarget,
+    </div>
+    </ModalPortal>
   );
 }

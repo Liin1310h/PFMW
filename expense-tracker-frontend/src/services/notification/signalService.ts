@@ -1,4 +1,7 @@
+import { translateServerText } from "../../utils/serverText";
+import { getT } from "../../utils/i18n";
 import * as signalR from "@microsoft/signalr";
+import { API_ORIGIN } from "../../config/api";
 import {
   emitAccountLocked,
   emitAccountUnlocked,
@@ -20,7 +23,7 @@ export const startNotificationConnection = async (
     connection.state === signalR.HubConnectionState.Disconnected
   ) {
     connection = new signalR.HubConnectionBuilder()
-      .withUrl("http://localhost:5000/hubs/notifications", {
+      .withUrl(`${API_ORIGIN}/hubs/notifications`, {
         accessTokenFactory: () => localStorage.getItem("token") || "",
       })
       .withAutomaticReconnect()
@@ -77,8 +80,8 @@ export const startNotificationConnection = async (
    */
   connection.on("AccountLocked", (payload) => {
     const message =
-      payload?.message ||
-      "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.";
+      translateServerText(payload?.message ?? "") ||
+      getT().common.yourAccountHasBeenLockedPlease;
 
     localStorage.removeItem("token");
     localStorage.removeItem("user");
@@ -94,8 +97,8 @@ export const startNotificationConnection = async (
    */
   connection.on("AccountUnlocked", (payload) => {
     const message =
-      payload?.message ||
-      "Tài khoản của bạn đã được mở khóa. Bạn có thể đăng nhập lại.";
+      translateServerText(payload?.message ?? "") ||
+      getT().common.yourAccountHasBeenUnlockedYou;
 
     sessionStorage.setItem("account_unlocked_message", message);
 

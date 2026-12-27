@@ -30,6 +30,8 @@ import {
 } from "../../types/enum";
 
 import type { LoanScheduleRow } from "../../hook/useLoanCalculator";
+import { formatMoney } from "../../utils/formatMoney";
+import { formatDay } from "../../utils/formatDate";
 
 interface LoanSectionProps {
   person: string;
@@ -160,35 +162,35 @@ export default function LoanSection({
     schedule.length > 0 ? schedule[schedule.length - 1] : null;
 
   const inputClass =
-    "w-full bg-[#FFF9E8] dark:bg-[#263B2B]/80 text-[#263B2B] dark:text-[#F4E7C5] border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10 p-4 rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-[#C86B3C]/35 shadow-sm transition-all placeholder:text-[#8B7A4B]/60";
+    "w-full bg-surface text-ink border border-line p-4 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-primary/30 transition-all placeholder:text-muted";
 
   const selectClass =
-    "bg-[#F4E7C5]/80 dark:bg-[#F4E7C5]/10 text-[#263B2B] dark:text-[#F4E7C5] border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10 px-4 rounded-2xl text-[10px] font-black uppercase outline-none focus:ring-2 focus:ring-[#C86B3C]/30 shadow-sm transition-all";
+    "bg-subtle text-ink border border-line px-4 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-primary/30 transition-all";
 
   const isNoInterest = repaymentMethod === RepaymentMethod.NoInterest;
 
   return (
-    <div className="space-y-5 animate-in slide-in-from-top-4">
+    <div className="space-y-5">
       {/* Đối tượng vay/cho vay */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div className="space-y-2">
-          <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase flex items-center gap-2 ml-1 tracking-wider">
-            <Building2 size={12} className="text-[#C86B3C]" />
-            Đối tượng
+          <label className="text-sm font-medium text-muted flex items-center gap-2 ml-1">
+            <Building2 size={12} className="text-primary" />
+            {t.loan.party}
           </label>
 
           <input
             value={person}
             onChange={(e) => setPerson(e.target.value)}
-            placeholder="Tên người vay/cho vay, ngân hàng, cửa hàng..."
+            placeholder={t.loan.nameOfThePersonBankOr}
             className={inputClass}
           />
         </div>
 
         <div className="space-y-2">
-          <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase flex items-center gap-2 ml-1 tracking-wider">
-            <Landmark size={12} className="text-[#C86B3C]" />
-            Loại đối tượng
+          <label className="text-sm font-medium text-muted flex items-center gap-2 ml-1">
+            <Landmark size={12} className="text-primary" />
+            {t.loan.typeOfParty}
           </label>
 
           <select
@@ -200,19 +202,19 @@ export default function LoanSection({
             }
             className={`w-full ${selectClass} py-4`}
           >
-            <option value={LoanCounterPartyType.Personal}>Cá nhân</option>
-            <option value={LoanCounterPartyType.Bank}>Ngân hàng</option>
-            <option value={LoanCounterPartyType.Merchant}>Cửa hàng</option>
-            <option value={LoanCounterPartyType.Other}>Khác</option>
+            <option value={LoanCounterPartyType.Personal}>{t.common.person}</option>
+            <option value={LoanCounterPartyType.Bank}>{t.common.bank}</option>
+            <option value={LoanCounterPartyType.Merchant}>{t.loan.shop}</option>
+            <option value={LoanCounterPartyType.Other}>{t.common.other}</option>
           </select>
         </div>
       </div>
 
       {/* Phương thức trả nợ */}
       <div className="space-y-2">
-        <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase flex items-center gap-2 ml-1 tracking-wider">
-          <Calculator size={12} className="text-[#C86B3C]" />
-          Phương thức trả nợ
+        <label className="text-sm font-medium text-muted flex items-center gap-2 ml-1">
+          <Calculator size={12} className="text-primary" />
+          {t.common.repaymentMethod}
         </label>
 
         <select
@@ -222,30 +224,29 @@ export default function LoanSection({
           }
           className={`w-full ${selectClass} py-4`}
         >
-          <option value={RepaymentMethod.NoInterest}>Không lãi</option>
+          <option value={RepaymentMethod.NoInterest}>{t.common.interestFree}</option>
           <option value={RepaymentMethod.SinglePayment}>
-            Trả một lần cuối kỳ
+            {t.common.repayOnceAtTheEnd}
           </option>
           <option value={RepaymentMethod.FlatRateInstallment}>
-            Trả góp lãi phẳng
+            {t.common.instalmentsFlatInterest}
           </option>
           <option value={RepaymentMethod.EqualPrincipal}>
-            Gốc đều, lãi giảm dần
+            {t.loan.equalPrincipalDecreasingInterest}
           </option>
-          <option value={RepaymentMethod.EqualPayment}>Trả góp đều</option>
+          <option value={RepaymentMethod.EqualPayment}>{t.loan.equalInstalments}</option>
           <option value={RepaymentMethod.InterestOnly}>
-            Trả lãi định kỳ, cuối kỳ trả gốc
+            {t.loan.regularInterestPrincipalAtTheEnd}
           </option>
         </select>
       </div>
 
       {/* Lãi suất */}
       <div className="relative overflow-hidden">
-        <div className="pointer-events-none absolute -top-12 -right-12 h-32 w-32 rounded-full bg-[#D6B56D]/18 blur-3xl" />
 
         <div className="relative z-10 space-y-2">
-          <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase flex items-center gap-2 ml-1 tracking-wider">
-            <Percent size={12} className="text-[#C86B3C]" />
+          <label className="text-sm font-medium text-muted flex items-center gap-2 ml-1">
+            <Percent size={12} className="text-primary" />
             {t.loan.interestRate}
           </label>
 
@@ -260,7 +261,7 @@ export default function LoanSection({
                 className={`${inputClass} pr-10 disabled:opacity-60 disabled:cursor-not-allowed`}
               />
 
-              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[#C86B3C] font-black">
+              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-primary font-semibold">
                 %
               </span>
             </div>
@@ -271,10 +272,7 @@ export default function LoanSection({
                 setInterestUnit(Number(e.target.value) as InterestUnitValue)
               }
               disabled={isNoInterest}
-              className="flex-1 bg-[#C86B3C] text-[#FFF4D8]
-              px-4 rounded-2xl text-[10px] font-black uppercase outline-none
-              shadow-[0_12px_28px_rgba(200,107,60,0.25)]
-              hover:bg-[#9F4D2E] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+              className="flex-1 bg-primary text-on-primary px-4 rounded-lg text-sm font-medium outline-none hover:bg-primary-strong transition-all disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <option value={InterestUnit.PercentPerYear}>
                 {t.loan.perYear}
@@ -282,7 +280,7 @@ export default function LoanSection({
               <option value={InterestUnit.PercentPerMonth}>
                 {t.loan.perMonth}
               </option>
-              <option value={InterestUnit.PercentPerDay}>%/ngày</option>
+              <option value={InterestUnit.PercentPerDay}>{t.loan.day3}</option>
             </select>
           </div>
         </div>
@@ -290,8 +288,8 @@ export default function LoanSection({
 
       {/* Thời hạn */}
       <div className="relative z-10">
-        <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase flex items-center gap-2 ml-1 tracking-wider">
-          <Timer size={12} className="text-[#C86B3C]" />
+        <label className="text-sm font-medium text-muted flex items-center gap-2 ml-1">
+          <Timer size={12} className="text-primary" />
           {t.loan.term}
         </label>
 
@@ -320,8 +318,8 @@ export default function LoanSection({
         {durationUnit === DurationUnit.Day &&
           repaymentMethod !== RepaymentMethod.NoInterest &&
           repaymentMethod !== RepaymentMethod.SinglePayment && (
-            <p className="mt-2 text-xs font-bold text-[#C86B3C]">
-              Kỳ hạn theo ngày chỉ hỗ trợ không lãi hoặc trả một lần cuối kỳ.
+            <p className="mt-2 text-sm font-medium text-primary">
+              {t.loan.termsInDaysAreOnlyAvailable2}
             </p>
           )}
       </div>
@@ -329,9 +327,9 @@ export default function LoanSection({
       {/* Cấu hình nâng cao */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div className="space-y-2">
-          <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase flex items-center gap-2 ml-1 tracking-wider">
-            <CalendarDays size={12} className="text-[#C86B3C]" />
-            Ngày trả trong tháng
+          <label className="text-sm font-medium text-muted flex items-center gap-2 ml-1">
+            <CalendarDays size={12} className="text-primary" />
+            {t.loan.paymentDayOfTheMonth}
           </label>
 
           <input
@@ -340,15 +338,15 @@ export default function LoanSection({
             max="31"
             value={paymentDayOfMonth}
             onChange={(e) => setPaymentDayOfMonth(e.target.value)}
-            placeholder="VD: 5, 10, 25..."
+            placeholder={t.loan.eG51025}
             className={inputClass}
           />
         </div>
 
         <div className="space-y-2">
-          <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase flex items-center gap-2 ml-1 tracking-wider">
-            <ShieldCheck size={12} className="text-[#C86B3C]" />
-            Chính sách trả trước
+          <label className="text-sm font-medium text-muted flex items-center gap-2 ml-1">
+            <ShieldCheck size={12} className="text-primary" />
+            {t.loan.prepaymentPolicy}
           </label>
 
           <select
@@ -361,13 +359,13 @@ export default function LoanSection({
             className={`w-full ${selectClass} py-4`}
           >
             <option value={PrepaymentPolicy.NotAllowed}>
-              Không cho trả trước
+              {t.loan.noPrepayment}
             </option>
             <option value={PrepaymentPolicy.AllowWithoutRecalculation}>
-              Cho trả trước, không tính lại lịch
+              {t.loan.prepaymentAllowedScheduleNotRecalculated}
             </option>
             <option value={PrepaymentPolicy.AllowAndRecalculateSchedule}>
-              Cho trả trước và tính lại lịch
+              {t.loan.prepaymentAllowedScheduleRecalculated}
             </option>
           </select>
         </div>
@@ -375,17 +373,14 @@ export default function LoanSection({
 
       {/* Lãi tính theo ngày */}
       <label
-        className="flex items-center justify-between gap-3 rounded-2xl
-        bg-[#FFF9E8] dark:bg-[#263B2B]/80
-        border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-        p-4 cursor-pointer"
+        className="flex items-center justify-between gap-3 rounded-lg bg-surface border border-line p-4 cursor-pointer"
       >
         <div>
-          <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
-            Tính lãi theo số ngày thực tế
+          <p className="text-sm font-semibold text-ink">
+            {t.loan.calculateInterestByActualDays}
           </p>
-          <p className="text-xs font-semibold text-[#6F8F72] dark:text-[#D6B56D] mt-1">
-            Phù hợp với khoản vay ngân hàng hoặc kỳ trả nợ không đều ngày.
+          <p className="text-sm font-medium text-muted mt-1">
+            {t.loan.suitsBankLoansOrUnevenPayment}
           </p>
         </div>
 
@@ -393,15 +388,15 @@ export default function LoanSection({
           type="checkbox"
           checked={isInterestAccruedDaily}
           onChange={(e) => setIsInterestAccruedDaily(e.target.checked)}
-          className="h-5 w-5 accent-[#C86B3C]"
+          className="h-5 w-5 accent-primary"
         />
       </label>
 
       {/* Phí/phạt */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="space-y-2">
-          <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase ml-1 tracking-wider">
-            Thứ tự phân bổ
+          <label className="text-sm font-medium text-muted ml-1">
+            {t.loan.allocationOrder}
           </label>
 
           <select
@@ -415,24 +410,24 @@ export default function LoanSection({
             }
             className={`w-full ${selectClass} py-4`}
           >
-            <option value="">Tự động</option>
+            <option value="">{t.loan.automatic}</option>
             <option
               value={PaymentAllocationStrategy.FeePenaltyInterestPrincipal}
             >
-              Phí → Phạt → Lãi → Gốc
+              {t.loan.feePenaltyInterestPrincipal}
             </option>
             <option value={PaymentAllocationStrategy.InterestPrincipal}>
-              Lãi → Gốc
+              {t.loan.interestPrincipal}
             </option>
             <option value={PaymentAllocationStrategy.PrincipalInterest}>
-              Gốc → Lãi
+              {t.loan.principalInterest}
             </option>
           </select>
         </div>
 
         <div className="space-y-2">
-          <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase ml-1 tracking-wider">
-            Phí/phạt trả chậm %
+          <label className="text-sm font-medium text-muted ml-1">
+            {t.loan.lateFee}
           </label>
 
           <input
@@ -445,8 +440,8 @@ export default function LoanSection({
         </div>
 
         <div className="space-y-2">
-          <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase ml-1 tracking-wider">
-            Phí trả trước %
+          <label className="text-sm font-medium text-muted ml-1">
+            {t.loan.prepaymentFee}
           </label>
 
           <input
@@ -461,17 +456,16 @@ export default function LoanSection({
 
       {/* Nhắc hạn */}
       <div
-        className="rounded-[2rem] bg-[#FFF9E8] dark:bg-[#263B2B]/80
-        border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10 p-4 space-y-4"
+        className="rounded-xl bg-surface border border-line p-4 space-y-4"
       >
         <label className="flex items-center justify-between gap-3 cursor-pointer">
           <div>
-            <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5] flex items-center gap-2">
-              <BellRing size={16} className="text-[#C86B3C]" />
-              Nhắc hạn khoản vay
+            <p className="text-sm font-semibold text-ink flex items-center gap-2">
+              <BellRing size={16} className="text-primary" />
+              {t.loan.loanReminders}
             </p>
-            <p className="text-xs font-semibold text-[#6F8F72] dark:text-[#D6B56D] mt-1">
-              Hệ thống gửi thông báo trước ngày đến hạn.
+            <p className="text-sm font-medium text-muted mt-1">
+              {t.loan.youGetANotificationBeforeThe}
             </p>
           </div>
 
@@ -479,7 +473,7 @@ export default function LoanSection({
             type="checkbox"
             checked={isRecurringReminder}
             onChange={(e) => setIsRecurringReminder(e.target.checked)}
-            className="h-5 w-5 accent-[#C86B3C]"
+            className="h-5 w-5 accent-primary"
           />
         </label>
 
@@ -490,7 +484,7 @@ export default function LoanSection({
               min="0"
               value={reminderBeforeDays}
               onChange={(e) => setReminderBeforeDays(e.target.value)}
-              placeholder="Nhắc trước bao nhiêu ngày"
+              placeholder={t.loan.daysToRemindInAdvance}
               className={inputClass}
             />
 
@@ -503,9 +497,9 @@ export default function LoanSection({
               }
               className={`w-full ${selectClass} py-4`}
             >
-              <option value={ReminderFrequency.Daily}>Hằng ngày</option>
-              <option value={ReminderFrequency.Weekly}>Hằng tuần</option>
-              <option value={ReminderFrequency.Monthly}>Hằng tháng</option>
+              <option value={ReminderFrequency.Daily}>{t.common.daily}</option>
+              <option value={ReminderFrequency.Weekly}>{t.common.weekly}</option>
+              <option value={ReminderFrequency.Monthly}>{t.common.monthly}</option>
             </select>
           </div>
         )}
@@ -514,74 +508,64 @@ export default function LoanSection({
       {/* Kết quả tính toán */}
       {schedule.length > 0 && (
         <div
-          className="relative z-10 mt-4 overflow-hidden rounded-[2rem]
-          bg-[#263B2B] text-[#F4E7C5]
-          border border-[#D6B56D]/25
-          p-5 animate-in zoom-in"
+          className="relative z-10 mt-4 overflow-hidden rounded-xl bg-primary-soft text-ink border border-line p-5 zoom-in"
         >
-          <div className="pointer-events-none absolute -top-16 -right-12 h-44 w-44 rounded-full bg-[#D6B56D]/18 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-20 -left-12 h-44 w-44 rounded-full bg-[#C86B3C]/18 blur-3xl" />
 
           <div className="relative z-10 flex justify-between items-start mb-6 gap-4">
             <div>
-              <p className="text-[9px] text-[#D6B56D] uppercase font-black mb-1 flex items-center gap-1 tracking-wider">
-                <CircleDollarSign size={10} className="text-[#D6B56D]" />
+              <p className="text-xs text-muted font-semibold mb-1 flex items-center gap-1">
+                <CircleDollarSign size={10} className="text-muted" />
                 {t.loan.periodicPayment}
               </p>
 
-              <p className="text-2xl font-black text-[#FFF4D8]">
-                {Math.round(periodicPayment).toLocaleString()}{" "}
-                <span className="text-[10px] text-[#D6B56D]">{currency}</span>
+              <p className="text-2xl font-semibold text-ink">
+                {formatMoney(periodicPayment, currency)}
               </p>
 
               {lastSchedule && (
-                <p className="mt-1 text-[10px] font-bold text-[#D6B56D]">
-                  Kỳ cuối:{" "}
-                  {new Date(lastSchedule.dueDate).toLocaleDateString("vi-VN")}
+                <p className="mt-1 text-sm font-medium text-muted">
+                  {t.loan.finalInstalment}{" "}
+                  {formatDay(lastSchedule.dueDate)}
                 </p>
               )}
             </div>
 
             <div className="text-right">
-              <p className="text-[9px] text-[#D6B56D] uppercase font-black mb-1 tracking-wider">
+              <p className="text-xs text-muted font-semibold mb-1">
                 {t.loan.totalInterest}
               </p>
 
-              <p className="text-lg font-black text-[#C86B3C]">
-                + {Math.round(totalInterest).toLocaleString()}
+              <p className="text-lg font-semibold text-primary">
+                +{formatMoney(totalInterest, currency)}
               </p>
             </div>
           </div>
 
           <div className="relative z-10 space-y-2">
-            <div className="h-2.5 w-full bg-[#1F2E24] rounded-full flex overflow-hidden border border-[#F4E7C5]/10">
+            <div className="h-2.5 w-full bg-surface rounded-full flex overflow-hidden border border-line">
               <div
-                className="h-full bg-[#6F8F72]"
+                className="h-full bg-primary"
                 style={{ width: `${principalPercent}%` }}
               />
               <div
-                className="h-full bg-[#C86B3C]"
+                className="h-full bg-primary/40"
                 style={{ width: `${100 - principalPercent}%` }}
               />
             </div>
 
-            <div className="flex justify-between text-[10px] font-black uppercase text-[#D6B56D]">
-              <span>Gốc: {Math.round(totalPrincipal).toLocaleString()}</span>
-              <span>Lãi: {Math.round(totalInterest).toLocaleString()}</span>
+            <div className="flex justify-between text-sm font-medium text-muted">
+              <span>{t.loan.principal3} {formatMoney(totalPrincipal, currency)}</span>
+              <span>{t.loan.interest2} {formatMoney(totalInterest, currency)}</span>
             </div>
           </div>
 
           <button
             type="button"
             onClick={onOpenSchedule}
-            className="relative z-10 mt-5 w-full rounded-2xl
-            bg-[#D6B56D] text-[#263B2B]
-            py-3 text-xs font-black uppercase
-            hover:bg-[#F4E7C5] transition-all
-            flex items-center justify-center gap-2"
+            className="relative z-10 mt-5 w-full rounded-lg border border-line bg-surface py-3 text-sm font-medium hover:bg-subtle transition-all flex items-center justify-center gap-2"
           >
             <Calculator size={15} />
-            Xem lịch trả nợ
+            {t.loan.viewRepaymentSchedule}
           </button>
         </div>
       )}

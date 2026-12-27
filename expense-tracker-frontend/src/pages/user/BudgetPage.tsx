@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import dayjs from "dayjs";
 import toast from "react-hot-toast";
@@ -18,17 +12,9 @@ import type {
 
 import type { Category } from "../../types/category";
 
-import {
-  ChevronLeft,
-  ChevronRight,
-  CheckCircle2,
-  Flame,
-  Plus,
-  Settings2,
-  Target,
-  TriangleAlert,
-  Wallet,
-} from "lucide-react";
+import { Plus, Settings2, Target } from "lucide-react";
+import OLyBar from "../../components/Base/OLyBar";
+import PeriodNav from "../../components/Base/PeriodNav";
 
 import Layout from "../Layout";
 import LayoutSkeleton from "../LayoutSkeleton";
@@ -55,6 +41,7 @@ import { formatMoney } from "../../utils/formatMoney";
 import { getErrorMessage } from "../../utils/getErrorMessage";
 
 export default function BudgetPage() {
+  const monthPickerRef = useRef<HTMLInputElement>(null);
   const { t } = useTranslation();
 
   const { language, currency: defaultCurrency } = useSettings();
@@ -177,7 +164,7 @@ export default function BudgetPage() {
 
           categoryIcon: budget.categoryIcon || "Tag",
 
-          categoryColor: budget.categoryColor || "#6F8F72",
+          categoryColor: budget.categoryColor || "#56488F",
 
           amount,
           originalAmount: amount,
@@ -408,16 +395,6 @@ export default function BudgetPage() {
     }
   };
 
-  const summaryTone =
-    totalPercent > 100 ? "danger" : totalPercent >= 80 ? "warning" : "safe";
-
-  const summaryClass =
-    summaryTone === "danger"
-      ? "bg-[#C86B3C] shadow-[0_18px_45px_rgba(200,107,60,0.24)]"
-      : summaryTone === "warning"
-        ? "bg-[#D6B56D] shadow-[0_18px_45px_rgba(214,181,109,0.24)]"
-        : "bg-[#263B2B] shadow-[0_18px_45px_rgba(38,59,43,0.24)]";
-
   if (loading) {
     return <LayoutSkeleton />;
   }
@@ -425,10 +402,10 @@ export default function BudgetPage() {
   return (
     <Layout>
       <div className="relative h-full w-full overflow-y-auto overflow-x-hidden pb-2 pr-1 scroll-smooth">
-        <div className="mx-auto w-full max-w-screen-2xl space-y-5 px-2 animate-in fade-in slide-in-from-bottom-4 duration-700 sm:px-4">
+        <div className="mx-auto w-full max-w-screen-2xl space-y-5">
           {/* Header */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="max-w-xs flex-1">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="w-full sm:max-w-xs sm:flex-1">
               <SearchInput
                 value={search}
                 onChange={setSearch}
@@ -436,45 +413,23 @@ export default function BudgetPage() {
               />
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
-              {/* Month */}
-              <div
-                className="flex items-center gap-1 rounded-2xl
-                border border-[#D6B56D]/40
-                bg-[#FFF9E8]/90 p-1
-                text-[#263B2B]
-                shadow-[0_10px_24px_rgba(38,59,43,0.06)]
-                dark:border-[#F4E7C5]/10
-                dark:bg-[#263B2B]/70
-                dark:text-[#F4E7C5]"
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <PeriodNav
+                onPrev={() => setCurrentMonth(currentMonth.subtract(1, "month"))}
+                onNext={() => setCurrentMonth(currentMonth.add(1, "month"))}
               >
                 <button
                   type="button"
-                  onClick={() =>
-                    setCurrentMonth(currentMonth.subtract(1, "month"))
-                  }
-                  className="rounded-xl p-2 transition-all hover:bg-[#F4E7C5]/80 active:scale-95 dark:hover:bg-[#F4E7C5]/10"
+                  onClick={() => monthPickerRef.current?.showPicker?.()}
+                  className="min-h-11 whitespace-nowrap px-1 md:min-h-9"
                 >
-                  <ChevronLeft size={16} />
+                  {currentMonth.format("MM/YYYY")}
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    (
-                      document.getElementById(
-                        "budget-month-picker",
-                      ) as HTMLInputElement
-                    )?.showPicker?.()
-                  }
-                  className="whitespace-nowrap px-2 py-2 text-xs font-black sm:text-sm"
-                >
-                  {currentMonth.format("MMM YYYY")}
-                </button>
-
                 <input
-                  id="budget-month-picker"
+                  ref={monthPickerRef}
                   type="month"
+                  tabIndex={-1}
+                  aria-label={t.budget.pickMonth}
                   value={month}
                   onChange={(event) => {
                     if (event.target.value) {
@@ -483,171 +438,99 @@ export default function BudgetPage() {
                   }}
                   className="pointer-events-none absolute h-0 w-0 opacity-0"
                 />
-
-                <button
-                  type="button"
-                  onClick={() => setCurrentMonth(currentMonth.add(1, "month"))}
-                  className="rounded-xl p-2 transition-all hover:bg-[#F4E7C5]/80 active:scale-95 dark:hover:bg-[#F4E7C5]/10"
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
+              </PeriodNav>
 
               {/* Default budget */}
               <button
                 type="button"
                 onClick={() => setIsDefaultBudgetModalOpen(true)}
-                className="flex items-center justify-center gap-2
-                rounded-2xl border border-[#D6B56D]/45
-                bg-[#FFF9E8] p-3
-                text-xs font-black
-                text-[#263B2B]
-                transition-all
-                hover:bg-[#F4E7C5]
-                active:scale-95
-                dark:border-[#F4E7C5]/10
-                dark:bg-[#263B2B]/70
-                dark:text-[#F4E7C5]"
+                className="btn-secondary flex-1 whitespace-nowrap px-3 sm:flex-none"
               >
                 <Settings2 size={16} />
 
-                <span className="hidden lg:inline">
-                  {language === "vi" ? "Ngân sách mặc định" : "Default budget"}
-                </span>
+                {t.budget.defaultBudget}
               </button>
 
               {/* Add */}
               <button
                 type="button"
                 onClick={handleOpenAddModal}
-                className="flex items-center justify-center gap-1
-                rounded-2xl bg-[#C86B3C]
-                p-3 text-xs font-black uppercase
-                tracking-wider text-[#FFF4D8]
-                shadow-[0_14px_32px_rgba(200,107,60,0.25)]
-                transition-all hover:bg-[#9F4D2E]
-                active:scale-95 sm:px-4"
+                className="btn-primary flex-1 whitespace-nowrap px-3 sm:flex-none sm:px-4"
               >
                 <Plus size={16} strokeWidth={3} />
 
-                <span className="hidden sm:inline">{t.common.add}</span>
+                {t.common.add}
               </button>
             </div>
           </div>
 
           {/* Summary */}
-          <div
-            className={`relative overflow-hidden rounded-[2rem] p-5 text-[#FFF4D8] lg:p-6 ${summaryClass}`}
-          >
-            <div className="pointer-events-none absolute -top-20 -right-12 h-56 w-56 rounded-full bg-[#D6B56D]/22 blur-3xl" />
-
-            <div className="pointer-events-none absolute -bottom-20 -left-12 h-56 w-56 rounded-full bg-[#C86B3C]/14 blur-3xl" />
-
-            <div className="relative z-10 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[1.4fr_.9fr]">
-              <div className="space-y-4">
-                <div className="flex items-center gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFF4D8]/15">
-                    <Wallet size={20} />
-                  </div>
-
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-[#D6B56D]">
-                      {t.budget.monthlyOverview}
-                    </p>
-
-                    <p className="truncate text-xl font-black tracking-tight lg:text-2xl">
-                      {formatMoney(totalSpent)} / {formatMoney(totalBudget)}
-                    </p>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="mb-2 flex items-end justify-between">
-                    <span className="text-sm font-bold text-[#FFF4D8]/80">
-                      {t.budget.budgetUsage}
-                    </span>
-
-                    <span className="text-base font-black lg:text-lg">
-                      {totalPercent.toFixed(0)}%
-                    </span>
-                  </div>
-
-                  <div className="h-3 overflow-hidden rounded-full bg-[#FFF4D8]/20">
-                    <div
-                      className="h-full rounded-full bg-[#FFF4D8] transition-all duration-500"
-                      style={{
-                        width: `${Math.min(totalPercent, 100)}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <SummaryValue label={t.common.budget} value={totalBudget} />
-
-                  <SummaryValue
-                    label={t.budget.spentLabel}
-                    value={totalSpent}
-                  />
-
-                  <SummaryValue
-                    label={t.budget.remaining}
-                    value={totalRemaining}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 self-stretch lg:grid-cols-1 xl:grid-cols-3">
-                <StatusCount
-                  icon={<TriangleAlert size={18} />}
-                  label={t.budget.warning}
-                  value={warningCount}
-                />
-
-                <StatusCount
-                  icon={<Flame size={18} />}
-                  label={t.budget.exceeded}
-                  value={dangerCount}
-                />
-
-                <StatusCount
-                  icon={<CheckCircle2 size={18} />}
-                  label={t.budget.safe}
-                  value={safeCount}
-                />
-              </div>
+          <section className="panel p-4 sm:p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+              <p className="text-2xl font-semibold tracking-tight">
+                {formatMoney(totalSpent)}{" "}
+                <span className="text-base font-normal text-muted">
+                  / {formatMoney(totalBudget)}
+                </span>
+              </p>
+              <p
+                className={
+                  totalRemaining < 0 ? "font-medium text-danger" : "text-muted"
+                }
+              >
+                {t.budget.remaining}: {formatMoney(totalRemaining)} (
+                {totalPercent.toFixed(0)}%)
+              </p>
             </div>
-          </div>
+
+            <div className="mt-3">
+              <OLyBar percent={totalPercent} label={t.budget.budgetUsage} />
+            </div>
+
+            <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
+              <span className={dangerCount > 0 ? "text-danger" : ""}>
+                {t.budget.exceeded}: {dangerCount}
+              </span>
+              <span>
+                {t.budget.warning}: {warningCount}
+              </span>
+              <span>
+                {t.budget.safe}: {safeCount}
+              </span>
+            </p>
+          </section>
 
           {/* Budget list */}
           <div
-            className="overflow-hidden rounded-[2rem]
-            border border-[#D6B56D]/40
-            bg-[#FFF9E8]/90
-            shadow-[0_18px_45px_rgba(38,59,43,0.08)]
-            dark:border-[#F4E7C5]/10
-            dark:bg-[#263B2B]/70"
+            className="overflow-hidden rounded-xl border border-line bg-surface"
           >
-            <div className="border-b border-[#D6B56D]/35 px-5 py-4 dark:border-[#F4E7C5]/10">
-              <h2 className="text-base font-black text-[#263B2B] dark:text-[#F4E7C5]">
+            <div className="border-b border-line px-5 py-4">
+              <h2 className="text-base font-semibold text-ink">
                 {t.budget.budgetByCategory}
               </h2>
             </div>
 
             {filteredRows.length === 0 ? (
-              <div className="flex flex-col items-center py-20 text-[#7A6F45] dark:text-[#D6B56D]">
+              <div className="flex flex-col items-center py-20 text-muted">
                 <Target size={32} className="mb-3 opacity-50" />
 
-                <p className="text-sm font-bold">
+                <p className="text-sm font-medium">
                   {search.trim()
                     ? t.budget.noData
-                    : language === "vi"
-                      ? "Chưa có ngân sách trong tháng này."
-                      : "No budgets for this month."}
+                    : t.budget.emptyMonth}
                 </p>
+                <button
+                  type="button"
+                  onClick={
+                    search.trim() ? () => setSearch("") : handleOpenAddModal
+                  }
+                  className={`mt-4 ${search.trim() ? "btn-secondary" : "btn-primary"}`}
+                >
+                  {search.trim() ? t.common.clearSearch : t.budget.setBudget}
+                </button>
               </div>
             ) : (
-              <div className="divide-y divide-[#D6B56D]/30 dark:divide-[#F4E7C5]/10">
+              <div className="divide-y divide-line">
                 {filteredRows.map((row) => (
                   <BudgetItem
                     key={row.userCategoryId}
@@ -682,39 +565,5 @@ export default function BudgetPage() {
         />
       </div>
     </Layout>
-  );
-}
-
-function SummaryValue({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-2xl border border-[#FFF4D8]/10 bg-[#FFF4D8]/10 p-3 lg:flex-row lg:items-center lg:justify-between lg:gap-2">
-      <p className="text-[10px] font-bold uppercase text-[#FFF4D8]/70">
-        {label}
-      </p>
-
-      <p className="break-words text-sm font-black">{formatMoney(value)}</p>
-    </div>
-  );
-}
-
-function StatusCount({
-  icon,
-  label,
-  value,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: number;
-}) {
-  return (
-    <div className="flex flex-col justify-center rounded-2xl border border-[#FFF4D8]/10 bg-[#FFF4D8]/10 p-3 text-center">
-      <div className="mx-auto mb-2">{icon}</div>
-
-      <p className="text-[10px] font-bold uppercase text-[#FFF4D8]/70">
-        {label}
-      </p>
-
-      <p className="mt-1 text-lg font-black">{value}</p>
-    </div>
   );
 }

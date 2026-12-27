@@ -1,3 +1,4 @@
+import { fillText, getT } from "../../utils/i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { X, Eye, CalendarDays, WalletCards } from "lucide-react";
 import toast from "react-hot-toast";
@@ -6,18 +7,33 @@ import {
   repayLoan,
   type LoanResponse,
   type RepayLoanPayload,
-  type RepaymentScheduleResponse,
 } from "../../services/loanService";
 
 import { getAccounts } from "../../services/accountsService";
+import { useTranslation } from "../../hook/useTranslation";
 
 import {
   formatInputByCurrency,
+  formatNumberForInput,
   parseInputToNumber,
 } from "../../utils/currencyFormatter";
 
+import ModalPortal from "../Base/ModalPortal";
 import { RepaymentModal } from "./RepaymentModal";
+import { formatMoney } from "../../utils/formatMoney";
 import { getErrorMessage } from "../../utils/getErrorMessage";
+import {
+  PREPAYMENT_POLICY,
+  buildRepaymentPreview,
+  formatDate,
+  getScheduleUnpaidAmount,
+  getScheduleUnpaidFee,
+  getScheduleUnpaidInterest,
+  getScheduleUnpaidPenalty,
+  getScheduleUnpaidPrincipal,
+  resolvePrepaymentPolicy,
+  sumFirstSchedules,
+} from "./loanModalHelpers";
 
 type AccountOption = Awaited<
   ReturnType<typeof getAccounts>
@@ -29,112 +45,16 @@ interface RepayModalProps {
   onSuccess: () => void;
 }
 
-const PREPAYMENT_POLICY = {
-  NotAllowed: 0,
-  AllowWithoutRecalculation: 1,
-  AllowAndRecalculateSchedule: 2,
-} as const;
-
-function formatMoney(value: number, currency: string) {
-  return `${Math.round(Number(value || 0)).toLocaleString("vi-VN")} ${currency}`;
-}
-
-function formatDate(value?: string | null) {
-  if (!value) return "-";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) return "-";
-
-  return date.toLocaleDateString("vi-VN");
-}
-
-function getScheduleUnpaidAmount(schedule: RepaymentScheduleResponse) {
-  return Number(schedule.unpaidAmount ?? 0);
-}
-
-function getScheduleUnpaidPrincipal(schedule: RepaymentScheduleResponse) {
-  return Number(schedule.unpaidPrincipalAmount ?? 0);
-}
-
-function getScheduleUnpaidInterest(schedule: RepaymentScheduleResponse) {
-  return Number(schedule.unpaidInterestAmount ?? 0);
-}
-
-function getScheduleUnpaidFee(schedule: RepaymentScheduleResponse) {
-  return Number(schedule.unpaidFeeAmount ?? 0);
-}
-
-function getScheduleUnpaidPenalty(schedule: RepaymentScheduleResponse) {
-  return Number(schedule.unpaidPenaltyAmount ?? 0);
-}
-
-function resolvePrepaymentPolicy(value: unknown) {
-  if (typeof value === "number") return value;
-
-  if (typeof value === "string") {
-    const numeric = Number(value);
-
-    if (!Number.isNaN(numeric)) return numeric;
-
-    if (value in PREPAYMENT_POLICY) {
-      return PREPAYMENT_POLICY[value as keyof typeof PREPAYMENT_POLICY];
-    }
-  }
-
-  return PREPAYMENT_POLICY.NotAllowed;
-}
-
-function sumFirstSchedules(
-  schedules: RepaymentScheduleResponse[],
-  count: number,
-) {
-  return schedules
-    .slice(0, count)
-    .reduce((sum, schedule) => sum + getScheduleUnpaidAmount(schedule), 0);
-}
-
-function buildRepaymentPreview(
-  amount: number,
-  schedules: RepaymentScheduleResponse[],
-) {
-  let remainingAmount = amount;
-
-  return schedules
-    .map((schedule) => {
-      if (remainingAmount <= 0) return null;
-
-      const unpaidAmount = getScheduleUnpaidAmount(schedule);
-      const appliedAmount = Math.min(remainingAmount, unpaidAmount);
-
-      remainingAmount -= appliedAmount;
-
-      return {
-        scheduleId: schedule.id,
-        period: schedule.period,
-        dueDate: schedule.dueDate,
-        unpaidAmount,
-        appliedAmount,
-        remainingAfterPayment: Math.max(0, unpaidAmount - appliedAmount),
-        isFullyPaid: appliedAmount >= unpaidAmount,
-      };
-    })
-    .filter(Boolean) as Array<{
-    scheduleId: number;
-    period: number;
-    dueDate: string;
-    unpaidAmount: number;
-    appliedAmount: number;
-    remainingAfterPayment: number;
-    isFullyPaid: boolean;
-  }>;
-}
-
 export default function RepayModal({
   loan,
   onClose,
   onSuccess,
 }: RepayModalProps) {
+  const { t } = useTranslation();
+  // Khoản cho vay: người kia trả cho mình, tiền vào tài khoản của mình.
+  const lending = Boolean(loan?.isLending);
+  const verb = lending ? t.loan.collect2 : t.loan.pay;
+
   const [amount, setAmount] = useState("");
   const [loading, setLoading] = useState(false);
   const [showSchedule, setShowSchedule] = useState(false);
@@ -209,23 +129,23 @@ export default function RepayModal({
 
   const amountError = useMemo(() => {
     if (isAllowAndRecalculateSchedule) {
-      return "Chức năng trả trước và tính lại lịch trả nợ chưa được hỗ trợ.";
+      return t.loan.prepaymentWithARecalculatedScheduleIs;
     }
 
     if (!currentSchedule) return "";
 
     if (rawAmount > maxPayableAmount) {
       if (isNotAllowed) {
-        return `Khoản vay này không cho trả trước. Số tiền trả không được vượt quá ${formatMoney(
+        return fillText(t.loan.thisLoanDoesNotAllowPrepayment, verb, formatMoney(
           currentScheduleUnpaidAmount,
           currency,
-        )}.`;
+        ));
       }
 
-      return `Số tiền trả không được vượt quá ${formatMoney(
+      return fillText(t.loan.theAmountToCannotBeMore, verb, formatMoney(
         maxPayableAmount,
         currency,
-      )}.`;
+      ));
     }
 
     return "";
@@ -237,6 +157,8 @@ export default function RepayModal({
     isNotAllowed,
     currentScheduleUnpaidAmount,
     currency,
+    verb,
+    t,
   ]);
 
   const canSubmit =
@@ -259,7 +181,7 @@ export default function RepayModal({
       console.error("Load accounts error:", error);
 
       setAccounts([]);
-      toast.error("Không thể tải danh sách tài khoản");
+      toast.error(getT().common.couldNotLoadYourAccounts);
     }
   }, []);
 
@@ -282,8 +204,8 @@ export default function RepayModal({
     }
 
     setAmount(
-      formatInputByCurrency(
-        String(getScheduleUnpaidAmount(currentSchedule)),
+      formatNumberForInput(
+        getScheduleUnpaidAmount(currentSchedule),
         currency,
       ),
     );
@@ -293,7 +215,7 @@ export default function RepayModal({
     (value: number) => {
       const safeValue = Math.max(0, Math.min(value, maxPayableAmount));
 
-      setAmount(formatInputByCurrency(String(safeValue), currency));
+      setAmount(formatNumberForInput(safeValue, currency));
     },
     [currency, maxPayableAmount],
   );
@@ -303,7 +225,7 @@ export default function RepayModal({
     const nextRaw = parseInputToNumber(formatted, currency);
 
     if (nextRaw > maxPayableAmount) {
-      setAmount(formatInputByCurrency(String(maxPayableAmount), currency));
+      setAmount(formatNumberForInput(maxPayableAmount, currency));
       return;
     }
 
@@ -315,30 +237,30 @@ export default function RepayModal({
 
     if (isAllowAndRecalculateSchedule) {
       toast.error(
-        "Chức năng trả trước và tính lại lịch trả nợ chưa được hỗ trợ",
+        t.loan.prepaymentWithARecalculatedScheduleIs2,
       );
       return;
     }
 
     if (unpaidSchedules.length === 0 || !currentSchedule) {
-      toast.error("Khoản vay không còn kỳ nào cần thanh toán");
+      toast.error(t.loan.thisLoanHasNoInstalmentsLeft);
       return;
     }
 
     if (!rawAmount || rawAmount <= 0) {
-      toast.error("Nhập số tiền hợp lệ");
+      toast.error(t.loan.enterAValidAmount);
       return;
     }
 
     if (rawAmount > maxPayableAmount) {
       toast.error(
-        `Số tiền trả vượt quá ${formatMoney(maxPayableAmount, currency)}`,
+        fillText(t.loan.theAmountToIsMoreThan, verb, formatMoney(maxPayableAmount, currency)),
       );
       return;
     }
 
     if (!accountId) {
-      toast.error("Vui lòng chọn tài khoản thanh toán");
+      toast.error(lending ? t.loan.chooseTheAccountThatReceivesThe : t.loan.chooseTheAccountToPayFrom);
       return;
     }
 
@@ -354,19 +276,23 @@ export default function RepayModal({
         transactionDate: new Date().toISOString(),
         note:
           isAllowWithoutRecalculation && rawAmount > currentScheduleUnpaidAmount
-            ? `Trả trước từ kỳ ${currentSchedule.period} cho ${loan.counterPartyName}`
-            : `Trả nợ kỳ ${currentSchedule.period} cho ${loan.counterPartyName}`,
+            ? lending
+              ? fillText(t.loan.prepaidFromInstalment, loan.counterPartyName, currentSchedule.period)
+              : fillText(t.loan.prepaidFromInstalmentTo, currentSchedule.period, loan.counterPartyName)
+            : lending
+              ? fillText(t.loan.collectedInstalmentFrom, currentSchedule.period, loan.counterPartyName)
+              : fillText(t.loan.paidInstalmentTo, currentSchedule.period, loan.counterPartyName),
       };
 
       await repayLoan(payload);
 
-      toast.success("Trả nợ thành công");
+      toast.success(lending ? t.loan.collectionRecorded : t.loan.paymentRecorded);
 
       onSuccess();
       onClose();
     } catch (error: unknown) {
       console.error(error);
-      toast.error(getErrorMessage(error, "Lỗi khi trả nợ"));
+      toast.error(getErrorMessage(error, lending ? t.loan.couldNotRecordTheCollection : t.loan.couldNotRecordThePayment));
     } finally {
       setLoading(false);
     }
@@ -376,59 +302,46 @@ export default function RepayModal({
 
   return (
     <>
-      <div className="fixed inset-0 z-[1000] bg-[#263B2B]/78 backdrop-blur-xlbg-[#FFF4D8]/85 dark:bg-[#1F2E24]/75 backdrop-blur-md flex items-center justify-center p-4">
+      <ModalPortal onClose={loading ? undefined : onClose}>
+      <div className="absolute inset-0 bg-scrim flex items-center justify-center p-4">
         <div
-          className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-[2rem]
-          bg-[#FFF9E8] dark:bg-[#263B2B]
-          border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-          shadow-[0_30px_90px_rgba(0,0,0,0.38)]
-          p-6"
+          className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-xl bg-surface border border-line shadow-overlay p-6"
         >
-          <div className="pointer-events-none absolute -top-20 -right-16 h-52 w-52 rounded-full bg-[#D6B56D]/22 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-20 -left-16 h-52 w-52 rounded-full bg-[#C86B3C]/16 blur-3xl" />
 
           <button
             type="button"
             onClick={onClose}
-            className="absolute top-3 right-3 z-20 h-10 w-10 rounded-2xl
-            bg-[#F4E7C5]/70 text-[#263B2B]
-            hover:bg-[#C86B3C] hover:text-[#FFF4D8]
-            dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]
-            dark:hover:bg-[#C86B3C]
-            transition-all active:scale-95
-            flex items-center justify-center"
+            aria-label={t.common.close}
+            className="absolute top-3 right-3 z-20 h-10 w-10 rounded-lg bg-subtle text-ink hover:bg-subtle hover:text-ink transition-all flex items-center justify-center"
           >
             <X size={18} />
           </button>
 
           <div className="relative z-10">
-            <h2 className="mt-1 text-lg font-black mb-4 text-[#263B2B] dark:text-[#F4E7C5] uppercase">
-              Thanh toán khoản vay
+            <h2 className="mt-1 text-lg font-semibold mb-4 text-ink">
+              {lending ? t.loan.collectTitle : t.loan.repayTitle}
             </h2>
 
             <div
-              className="space-y-2 mb-4 rounded-2xl
-              bg-[#FFF4D8]/70 dark:bg-[#F4E7C5]/10
-              border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-              p-4"
+              className="space-y-2 mb-4 rounded-lg bg-surface border border-line p-4"
             >
-              <p className="text-sm text-[#7A6F45] dark:text-[#F4E7C5]/65 font-semibold">
-                Đối tượng:{" "}
-                <span className="font-black text-[#263B2B] dark:text-[#F4E7C5]">
+              <p className="text-sm text-muted font-normal">
+                {lending ? t.loan.owesYou : t.loan.youOwe2}:{" "}
+                <span className="font-semibold text-ink">
                   {loan.counterPartyName}
                 </span>
               </p>
 
-              <p className="text-sm text-[#7A6F45] dark:text-[#F4E7C5]/65 font-semibold">
-                Dư nợ gốc còn lại:{" "}
-                <span className="font-black text-[#C86B3C]">
+              <p className="text-sm text-muted font-normal">
+                {t.loan.principalLeft2}{" "}
+                <span className="font-semibold text-primary">
                   {formatMoney(loan.remainingPrincipalAmount, currency)}
                 </span>
               </p>
 
-              <p className="text-sm text-[#7A6F45] dark:text-[#F4E7C5]/65 font-semibold">
-                Tổng còn phải trả theo lịch:{" "}
-                <span className="font-black text-[#9F4D2E] dark:text-[#D6B56D]">
+              <p className="text-sm text-muted font-normal">
+                {t.loan.totalLeftTo} {verb} {t.loan.onSchedule}{" "}
+                <span className="font-semibold text-primary">
                   {formatMoney(totalUnpaidAmount, currency)}
                 </span>
               </p>
@@ -436,44 +349,41 @@ export default function RepayModal({
 
             {currentSchedule ? (
               <div
-                className="mb-4 rounded-2xl
-                bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10
-                border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-                p-4"
+                className="mb-4 rounded-lg bg-subtle border border-line p-4"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
-                      Kỳ cần thanh toán hiện tại
+                    <p className="text-sm font-medium text-muted">
+                      {t.loan.instalmentTo} {verb} {t.loan.now}
                     </p>
 
-                    <p className="mt-1 text-lg font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                      Kỳ {currentSchedule.period}
+                    <p className="mt-1 text-lg font-semibold text-ink">
+                      {t.loan.instalment} {currentSchedule.period}
                     </p>
 
-                    <p className="mt-1 text-xs text-[#7A6F45] dark:text-[#F4E7C5]/65 font-bold flex items-center gap-1">
+                    <p className="mt-1 text-xs text-muted font-medium flex items-center gap-1">
                       <CalendarDays size={13} />
-                      Hạn: {formatDate(currentSchedule.dueDate)}
+                      {t.loan.due2} {formatDate(currentSchedule.dueDate)}
                     </p>
                   </div>
 
                   <div className="text-right">
-                    <p className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
-                      Cần trả kỳ này
+                    <p className="text-sm font-medium text-muted">
+                      {t.loan.to} {verb} {t.loan.thisTime}
                     </p>
 
-                    <p className="mt-1 text-lg font-black text-[#C86B3C]">
+                    <p className="mt-1 text-lg font-semibold text-primary">
                       {formatMoney(currentScheduleUnpaidAmount, currency)}
                     </p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 mt-4">
-                  <div className="rounded-xl bg-[#FFF9E8]/70 dark:bg-[#263B2B]/45 p-3">
-                    <p className="text-[10px] font-black uppercase text-[#7A6F45] dark:text-[#F4E7C5]/55">
-                      Gốc còn lại
+                  <div className="rounded-xl bg-surface p-3">
+                    <p className="text-sm font-medium text-muted">
+                      {t.loan.principalLeft3}
                     </p>
-                    <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                    <p className="text-sm font-semibold text-ink">
                       {formatMoney(
                         getScheduleUnpaidPrincipal(currentSchedule),
                         currency,
@@ -481,11 +391,11 @@ export default function RepayModal({
                     </p>
                   </div>
 
-                  <div className="rounded-xl bg-[#FFF9E8]/70 dark:bg-[#263B2B]/45 p-3">
-                    <p className="text-[10px] font-black uppercase text-[#7A6F45] dark:text-[#F4E7C5]/55">
-                      Lãi còn lại
+                  <div className="rounded-xl bg-surface p-3">
+                    <p className="text-sm font-medium text-muted">
+                      {t.loan.interestLeft}
                     </p>
-                    <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                    <p className="text-sm font-semibold text-ink">
                       {formatMoney(
                         getScheduleUnpaidInterest(currentSchedule),
                         currency,
@@ -496,11 +406,11 @@ export default function RepayModal({
                   {(getScheduleUnpaidFee(currentSchedule) > 0 ||
                     getScheduleUnpaidPenalty(currentSchedule) > 0) && (
                     <>
-                      <div className="rounded-xl bg-[#FFF9E8]/70 dark:bg-[#263B2B]/45 p-3">
-                        <p className="text-[10px] font-black uppercase text-[#7A6F45] dark:text-[#F4E7C5]/55">
-                          Phí còn lại
+                      <div className="rounded-xl bg-surface p-3">
+                        <p className="text-sm font-medium text-muted">
+                          {t.loan.feesLeft}
                         </p>
-                        <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                        <p className="text-sm font-semibold text-ink">
                           {formatMoney(
                             getScheduleUnpaidFee(currentSchedule),
                             currency,
@@ -508,11 +418,11 @@ export default function RepayModal({
                         </p>
                       </div>
 
-                      <div className="rounded-xl bg-[#FFF9E8]/70 dark:bg-[#263B2B]/45 p-3">
-                        <p className="text-[10px] font-black uppercase text-[#7A6F45] dark:text-[#F4E7C5]/55">
-                          Phạt còn lại
+                      <div className="rounded-xl bg-surface p-3">
+                        <p className="text-sm font-medium text-muted">
+                          {t.loan.penaltiesLeft}
                         </p>
-                        <p className="text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
+                        <p className="text-sm font-semibold text-ink">
                           {formatMoney(
                             getScheduleUnpaidPenalty(currentSchedule),
                             currency,
@@ -524,42 +434,39 @@ export default function RepayModal({
                 </div>
 
                 {isNotAllowed && (
-                  <p className="mt-3 text-[11px] font-bold text-[#9F7A2F] dark:text-[#D6B56D]">
-                    Khoản vay này không cho trả trước. Bạn chỉ có thể thanh toán
-                    tối đa số tiền còn lại của kỳ {currentSchedule.period}.
+                  <p className="mt-3 text-sm font-medium text-muted">
+                    {t.loan.thisLoanDoesNotAllowPrepayment2} {verb}{" "}
+                    {t.loan.atMostWhatIsLeftOf} {currentSchedule.period}.
                   </p>
                 )}
 
                 {isAllowWithoutRecalculation && (
-                  <p className="mt-3 text-[11px] font-bold text-[#9F7A2F] dark:text-[#D6B56D]">
-                    Khoản vay này cho phép trả trước không tính lại lịch. Nếu
-                    nhập nhiều hơn kỳ hiện tại, phần dư sẽ tự phân bổ sang các
-                    kỳ tiếp theo.
+                  <p className="mt-3 text-sm font-medium text-muted">
+                    {t.loan.thisLoanAllowsPrepaymentWithoutRecalculating}
                   </p>
                 )}
 
                 {isAllowAndRecalculateSchedule && (
-                  <p className="mt-3 text-[11px] font-bold text-[#C86B3C]">
-                    Chức năng trả trước và tính lại lịch trả nợ chưa được hỗ
-                    trợ.
+                  <p className="mt-3 text-sm font-medium text-primary">
+                    {t.loan.prepaymentWithARecalculatedScheduleIs}
                   </p>
                 )}
               </div>
             ) : (
-              <p className="mb-4 text-xs text-[#9F7A2F] dark:text-[#D6B56D] font-bold">
-                Khoản vay này không còn kỳ nào cần thanh toán.
+              <p className="mb-4 text-xs text-muted font-medium">
+                {t.loan.thisLoanHasNoInstalmentsLeft2}
               </p>
             )}
 
             <div className="space-y-2 mb-3">
-              <label className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] ml-1">
-                Tài khoản thanh toán
+              <label className="text-sm font-medium text-muted ml-1">
+                {lending ? t.loan.accountThatReceivesTheMoney : t.loan.accountToPayFrom}
               </label>
 
               <div className="relative">
                 <WalletCards
                   size={16}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-[#C86B3C]"
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-primary"
                 />
 
                 <select
@@ -568,62 +475,50 @@ export default function RepayModal({
                     const value = event.target.value;
                     setAccountId(value === "" ? "" : Number(value));
                   }}
-                  className="w-full pl-11 pr-3 py-3 rounded-2xl
-                  bg-[#FFF9E8] dark:bg-[#263B2B]/80
-                  text-[#263B2B] dark:text-[#F4E7C5]
-                  border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-                  outline-none focus:ring-2 focus:ring-[#C86B3C]/30
-                  font-bold"
+                  className="w-full pl-11 pr-3 py-3 rounded-lg bg-surface text-ink border border-line outline-none focus:ring-2 focus:ring-primary/30 font-medium"
                 >
-                  <option value="" className="bg-[#FFF9E8] text-[#263B2B]">
-                    Chọn tài khoản thanh toán
+                  <option value="" className="bg-surface text-ink">
+                    {t.common.chooseAnAccount}
                   </option>
 
                   {accounts.map((account) => (
                     <option
                       key={account.id}
                       value={account.id}
-                      className="bg-[#FFF9E8] text-[#263B2B]"
+                      className="bg-surface text-ink"
                     >
                       {account.name} -{" "}
-                      {Number(account.balance).toLocaleString("vi-VN")}{" "}
-                      {account.currency}
+                      {formatMoney(account.balance, account.currency)}
                     </option>
                   ))}
                 </select>
               </div>
 
               {selectedAccount && selectedAccount.currency !== currency && (
-                <p className="text-[11px] font-bold text-[#9F7A2F] dark:text-[#D6B56D] ml-1">
-                  Tài khoản dùng {selectedAccount.currency}; backend sẽ quy đổi
-                  theo tỷ giá hiện tại.
+                <p className="text-sm font-medium text-muted ml-1">
+                  {t.loan.thisAccountUses} {selectedAccount.currency}{t.loan.theAmountWillBeConvertedAt}
                 </p>
               )}
             </div>
 
             <div className="space-y-2 mb-3">
-              <label className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] ml-1">
-                Số tiền thanh toán
+              <label className="text-sm font-medium text-muted ml-1">
+                {t.loan.amountTo} {verb}
               </label>
 
               <input
                 value={amount}
                 onChange={(event) => handleAmountChange(event.target.value)}
-                placeholder="Nhập số tiền trả"
+                placeholder={fillText(t.loan.enterTheAmountTo, verb)}
                 disabled={!currentSchedule || isAllowAndRecalculateSchedule}
-                className="w-full p-3 rounded-2xl
-                bg-[#FFF9E8] dark:bg-[#263B2B]/80
-                text-[#263B2B] dark:text-[#F4E7C5]
-                border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-                outline-none focus:ring-2 focus:ring-[#C86B3C]/30
-                placeholder:text-[#8B7A4B]/60
-                disabled:opacity-70 disabled:cursor-not-allowed
-                font-bold"
+                className="w-full p-3 rounded-lg bg-surface text-ink border border-line outline-none focus:ring-2 focus:ring-primary/30 placeholder:text-muted disabled:opacity-70 disabled:cursor-not-allowed font-medium"
               />
 
               {currentSchedule && (
-                <p className="text-[11px] font-bold text-[#7A6F45] dark:text-[#F4E7C5]/60 ml-1">
-                  Tối đa: {formatMoney(maxPayableAmount, currency)}
+                <p className="text-sm font-medium text-muted ml-1">
+                  {/* Không làm tròn: phải khớp với số trong ô nhập. */}
+                  {t.loan.maximum} {formatNumberForInput(maxPayableAmount, currency)}{" "}
+                  {currency}
                 </p>
               )}
 
@@ -632,14 +527,9 @@ export default function RepayModal({
                   type="button"
                   disabled={!currentSchedule}
                   onClick={() => fillAmount(currentScheduleUnpaidAmount)}
-                  className="py-2 rounded-xl bg-[#F4E7C5]/75 hover:bg-[#E7C87D]/55
-                  dark:bg-[#F4E7C5]/10 dark:hover:bg-[#F4E7C5]/15
-                  text-[#7A6F45] dark:text-[#D6B56D]
-                  font-black text-[10px] uppercase
-                  disabled:opacity-50 disabled:cursor-not-allowed
-                  transition-all active:scale-95"
+                  className="py-2 rounded-xl bg-subtle hover:bg-subtle text-muted font-semibold text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                 >
-                  Trả kỳ này
+                  {lending ? t.loan.collect3 : t.loan.pay2} {t.loan.thisTime}
                 </button>
 
                 {isAllowWithoutRecalculation ? (
@@ -647,26 +537,17 @@ export default function RepayModal({
                     type="button"
                     disabled={!currentSchedule || totalUnpaidAmount <= 0}
                     onClick={() => fillAmount(totalUnpaidAmount)}
-                    className="py-2 rounded-xl bg-[#F4E7C5]/75 hover:bg-[#E7C87D]/55
-                    dark:bg-[#F4E7C5]/10 dark:hover:bg-[#F4E7C5]/15
-                    text-[#7A6F45] dark:text-[#D6B56D]
-                    font-black text-[10px] uppercase
-                    disabled:opacity-50 disabled:cursor-not-allowed
-                    transition-all active:scale-95"
+                    className="py-2 rounded-xl bg-subtle hover:bg-subtle text-muted font-semibold text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                   >
-                    Trả toàn bộ
+                    {lending ? t.loan.collect3 : t.loan.pay2} {t.loan.inFull}
                   </button>
                 ) : (
                   <button
                     type="button"
                     disabled
-                    className="py-2 rounded-xl bg-[#F4E7C5]/45
-                    dark:bg-[#F4E7C5]/5
-                    text-[#7A6F45]/50 dark:text-[#D6B56D]/40
-                    font-black text-[10px] uppercase
-                    disabled:opacity-70 disabled:cursor-not-allowed"
+                    className="py-2 rounded-xl bg-subtle text-muted font-semibold text-xs disabled:opacity-70 disabled:cursor-not-allowed"
                   >
-                    Không trả trước
+                    {t.loan.noPrepayment2}
                   </button>
                 )}
               </div>
@@ -677,35 +558,28 @@ export default function RepayModal({
                   <button
                     type="button"
                     onClick={() => fillAmount(nextThreePeriodsAmount)}
-                    className="w-full py-2 rounded-xl bg-[#FFF4D8]/75 hover:bg-[#E7C87D]/45
-                    dark:bg-[#F4E7C5]/10 dark:hover:bg-[#F4E7C5]/15
-                    text-[#7A6F45] dark:text-[#D6B56D]
-                    font-black text-[10px] uppercase
-                    transition-all active:scale-95"
+                    className="w-full py-2 rounded-xl bg-surface hover:bg-subtle text-muted font-semibold text-xs transition-all"
                   >
-                    Trả 3 kỳ gần nhất
+                    {lending ? t.loan.collect3 : t.loan.pay2} {t.loan.theNext3Instalments}
                   </button>
                 )}
             </div>
 
             {amountError && (
-              <p className="mt-2 text-xs font-bold text-[#C86B3C]">
+              <p className="mt-2 text-sm font-medium text-danger">
                 {amountError}
               </p>
             )}
 
             {rawAmount > 0 && !amountError && (
               <div
-                className="mt-3 rounded-2xl
-                bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10
-                border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-                p-3 text-sm"
+                className="mt-3 rounded-lg bg-subtle border border-line p-3 text-sm"
               >
-                <p className="text-[#7A6F45] dark:text-[#F4E7C5]/65 font-semibold">
-                  Còn phải trả toàn bộ sau lần thanh toán này:
+                <p className="text-muted font-normal">
+                  {t.loan.leftTo} {verb} {t.loan.afterThis}
                 </p>
 
-                <p className="font-black text-[#6F8F72]">
+                <p className="font-semibold text-muted">
                   {formatMoney(remainingAfterPayment, currency)}
                 </p>
               </div>
@@ -713,13 +587,10 @@ export default function RepayModal({
 
             {isAllowWithoutRecalculation && repaymentPreview.length > 0 && (
               <div
-                className="mt-3 rounded-2xl
-                bg-[#FFF4D8]/70 dark:bg-[#F4E7C5]/10
-                border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-                p-3"
+                className="mt-3 rounded-lg bg-surface border border-line p-3"
               >
-                <p className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] mb-2">
-                  Dự kiến phân bổ
+                <p className="text-sm font-medium text-muted mb-2">
+                  {t.loan.expectedAllocation}
                 </p>
 
                 <div className="space-y-2">
@@ -729,36 +600,35 @@ export default function RepayModal({
                       className="flex items-center justify-between gap-3 text-xs"
                     >
                       <div>
-                        <p className="font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                          Kỳ {item.period}
+                        <p className="font-semibold text-ink">
+                          {t.loan.instalment} {item.period}
                         </p>
 
-                        <p className="font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/55">
-                          Hạn {formatDate(item.dueDate)}
+                        <p className="font-normal text-muted">
+                          {t.loan.due3} {formatDate(item.dueDate)}
                         </p>
                       </div>
 
                       <div className="text-right">
-                        <p className="font-black text-[#C86B3C]">
+                        <p className="font-semibold text-primary">
                           {formatMoney(item.appliedAmount, currency)}
                         </p>
 
-                        <p className="font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/55">
+                        <p className="font-normal text-muted">
                           {item.isFullyPaid
-                            ? "Trả đủ"
-                            : `Còn ${formatMoney(
+                            ? t.loan.paidInFull
+                            : fillText(t.loan.left, formatMoney(
                                 item.remainingAfterPayment,
                                 currency,
-                              )}`}
+                              ))}
                         </p>
                       </div>
                     </div>
                   ))}
                 </div>
 
-                <p className="mt-2 text-[11px] font-bold text-[#9F7A2F] dark:text-[#D6B56D]">
-                  Lịch trả nợ không được tính lại; hệ thống chỉ đánh dấu các kỳ
-                  được thanh toán theo lịch cũ.
+                <p className="mt-2 text-sm font-medium text-muted">
+                  {t.loan.theScheduleIsNotRecalculatedInstalments}
                 </p>
               </div>
             )}
@@ -768,36 +638,25 @@ export default function RepayModal({
                 type="button"
                 onClick={() => setShowSchedule(true)}
                 disabled={schedules.length === 0}
-                className="py-3 rounded-2xl
-                bg-[#F4E7C5]/75 hover:bg-[#E7C87D]/55
-                dark:bg-[#F4E7C5]/10 dark:hover:bg-[#F4E7C5]/15
-                text-[#7A6F45] dark:text-[#D6B56D]
-                font-black text-[10px] uppercase tracking-widest
-                disabled:opacity-50 disabled:cursor-not-allowed
-                flex items-center justify-center gap-2
-                transition-all active:scale-95"
+                className="py-3 rounded-lg bg-subtle hover:bg-subtle text-muted font-semibold text-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all"
               >
                 <Eye size={16} />
-                Xem lịch
+                {t.loan.viewSchedule2}
               </button>
 
               <button
                 type="button"
                 onClick={handleSubmit}
                 disabled={!canSubmit}
-                className="py-3 rounded-2xl
-                bg-[#C86B3C] hover:bg-[#9F4D2E]
-                text-[#FFF4D8]
-                font-black text-[10px] uppercase tracking-widest
-                shadow-[0_16px_36px_rgba(200,107,60,0.22)]
-                transition-all active:scale-95 disabled:opacity-50"
+                className="py-3 rounded-lg bg-primary hover:bg-primary-strong text-on-primary font-semibold text-xs transition-all disabled:opacity-50"
               >
-                {loading ? "Đang xử lý..." : "Xác nhận"}
+                {loading ? t.loan.processing : t.loan.confirm}
               </button>
             </div>
           </div>
         </div>
       </div>
+      </ModalPortal>
 
       <RepaymentModal
         isOpen={showSchedule}

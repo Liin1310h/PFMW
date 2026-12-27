@@ -37,6 +37,22 @@ export const formatInputByCurrency = (value: string, currencyCode: string) => {
     : parts[0];
 };
 
+/**
+ * Đưa một số có sẵn vào ô nhập. Không dùng formatInputByCurrency(String(so)):
+ * dấu chấm thập phân của JS trùng dấu phân cách hàng nghìn của VND,
+ * nên 1035290.2 sẽ thành 10.352.902.
+ */
+export const formatNumberForInput = (amount: number, currencyCode: string) => {
+  const config =
+    CURRENCY_CONFIG[currencyCode as keyof typeof CURRENCY_CONFIG] ||
+    CURRENCY_CONFIG.VND;
+
+  return formatInputByCurrency(
+    String(amount).replace(".", config.decimalSeparator),
+    currencyCode,
+  );
+};
+
 // TODO Chuyển về số để lưu DB
 export const parseInputToNumber = (
   value: string,

@@ -13,36 +13,26 @@ import { Edit2, FileDown, ListFilter, Loader2, Trash2 } from "lucide-react";
 import type { Category } from "../../types/category";
 import { getCategories } from "../../services/categoriesService";
 import toast from "react-hot-toast";
+import ModalPortal from "../../components/Base/ModalPortal";
 import ConfirmModal from "../../components/Base/Modal";
 import EditTransactionModal from "../../components/Transaction/EditTransactionModal";
 import { useTranslation } from "../../hook/useTranslation";
 import LayoutSkeleton from "../LayoutSkeleton";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { formatMoney } from "../../utils/formatMoney";
+import { amountSign, formatMoney } from "../../utils/formatMoney";
 import SearchInput from "../../components/Base/SearchInput";
 import TransactionDetail from "../../components/Transaction/TransactionDetail";
+import {
+  canEditOrDelete,
+  getAmountColor,
+  getTypeIcon,
+  type HistoryTransaction,
+} from "../../components/Transaction/historyHelpers";
 import {
   TransactionType,
   type TransactionType as TransactionTypeValue,
 } from "../../types/enum";
-
-type HistoryTransaction = {
-  id: number;
-  amount: number;
-  currency: string;
-  type: TransactionType;
-  transactionDate: string;
-  note?: string;
-  categoryId?: number | null;
-  categoryName?: string;
-  categoryIcon?: string;
-  categoryColor?: string;
-  fromAccountId?: number | null;
-  toAccountId?: number | null;
-  accountName?: string;
-  imageUrls?: string[];
-  loan?: any;
-};
+import { formatDay, formatDayMonth } from "../../utils/formatDate";
 
 type TransactionTypeFilter = "all" | TransactionTypeValue;
 export default function History() {
@@ -164,43 +154,6 @@ export default function History() {
     });
   }, [transactions, sortBy]);
 
-  const isLoanTransaction = (transaction: HistoryTransaction) => {
-    return (
-      !!transaction.loan ||
-      transaction.type === TransactionType.Lend ||
-      transaction.type === TransactionType.Borrow
-    );
-  };
-
-  const canEditOrDelete = (transaction: HistoryTransaction) => {
-    return !isLoanTransaction(transaction);
-  };
-
-  const getAmountPrefix = (transaction: HistoryTransaction) => {
-    if (
-      transaction.type === TransactionType.Income ||
-      transaction.type === TransactionType.Borrow
-    )
-      return "+";
-    if (transaction.type === TransactionType.Transfer) return "";
-    return "-";
-  };
-
-  const getAmountColor = (transaction: HistoryTransaction) => {
-    if (
-      transaction.type === TransactionType.Income ||
-      transaction.type === TransactionType.Borrow
-    ) {
-      return "text-[#6F8F72]";
-    }
-
-    if (transaction.type === TransactionType.Transfer) {
-      return "text-[#5F8A8B]";
-    }
-
-    return "text-[#C86B3C]";
-  };
-
   const getTypeLabel = (item: HistoryTransaction) => {
     switch (item.type) {
       case TransactionType.Transfer:
@@ -244,31 +197,6 @@ export default function History() {
     return item.categoryName || getTypeLabel(item);
   };
 
-  const getTypeIconBoxClass = (item: HistoryTransaction) => {
-    switch (item.type) {
-      case TransactionType.Transfer:
-        return "bg-[#5F8A8B]/14 text-[#5F8A8B] dark:bg-[#5F8A8B]/24";
-      case TransactionType.Borrow:
-        return "bg-[#C86B3C]/14 text-[#C86B3C] dark:bg-[#C86B3C]/22";
-      case TransactionType.Lend:
-        return "bg-[#D6B56D]/22 text-[#9F7A2F] dark:bg-[#D6B56D]/20 dark:text-[#D6B56D]";
-      case TransactionType.Income:
-        return "bg-[#6F8F72]/15 text-[#6F8F72] dark:bg-[#6F8F72]/25";
-      case TransactionType.Expense:
-        return "bg-[#C86B3C]/14 text-[#C86B3C] dark:bg-[#C86B3C]/22";
-      default:
-        return "bg-[#F4E7C5]/70 text-[#7A6F45] dark:bg-[#F4E7C5]/10";
-    }
-  };
-
-  const getTypeIcon = (item: HistoryTransaction) => {
-    if (item.type === TransactionType.Transfer) return "ArrowLeftRight";
-    if (item.type === TransactionType.Borrow) return "HandCoins";
-    if (item.type === TransactionType.Lend) return "HandHeart";
-    if (item.type === TransactionType.Income) return "TrendingUp";
-    return item.categoryIcon || "Tag";
-  };
-
   const dynamicTitle = useMemo(() => {
     let typeLabel = t.history.allTransactions;
 
@@ -301,8 +229,8 @@ export default function History() {
     let dateLabel = "";
 
     if (fromDate && toDate) {
-      const fromDateLabel = new Date(fromDate).toLocaleDateString("vi-VN");
-      const toDateLabel = new Date(toDate).toLocaleDateString("vi-VN");
+      const fromDateLabel = formatDay(fromDate);
+      const toDateLabel = formatDay(toDate);
 
       dateLabel =
         fromDate === toDate
@@ -313,11 +241,11 @@ export default function History() {
             ? ` từ ${fromDateLabel} tới ${toDateLabel}`
             : ` from ${fromDateLabel} to ${toDateLabel}`;
     } else if (fromDate) {
-      const fromDateLabel = new Date(fromDate).toLocaleDateString("vi-VN");
+      const fromDateLabel = formatDay(fromDate);
       dateLabel =
         language === "vi" ? ` từ ${fromDateLabel}` : ` from ${fromDateLabel}`;
     } else if (toDate) {
-      const toDateLabel = new Date(toDate).toLocaleDateString("vi-VN");
+      const toDateLabel = formatDay(toDate);
       dateLabel =
         language === "vi" ? ` đến ${toDateLabel}` : ` until ${toDateLabel}`;
     }
@@ -404,35 +332,53 @@ export default function History() {
       });
     } catch (error) {
       console.error(error);
-      toast.error("Export thất bại");
+      toast.error(t.history.exportFailed);
     } finally {
       setExporting(false);
     }
   };
 
-  if (loading && transactions.length === 0) return <LayoutSkeleton />;
+  const hasFilter = Boolean(
+    searchTerm.trim() ||
+      type !== "all" ||
+      fromDate ||
+      toDate ||
+      selectedCategoryId,
+  );
+
+  const clearFilters = () => {
+    setSearchTerm("");
+    setType("all");
+    setFromDate("");
+    setToDate("");
+    setSelectedCategoryId(null);
+    navigate("/history");
+  };
+
+  // Đang tìm kiếm thì giữ nguyên trang, nếu không ô tìm kiếm sẽ mất focus.
+  if (loading && transactions.length === 0 && !hasFilter)
+    return <LayoutSkeleton />;
 
   return (
     <Layout>
       <div className="relative h-full w-full overflow-y-auto overflow-x-hidden pb-2 pr-1 scroll-smooth">
         <div className="mx-auto flex max-w-8xl flex-col pb-1">
           {/* Header */}
-          <div className="flex flex-col md:flex-row md:items-end justify-between px-2 pb-3 space-y-2 animate-in fade-in duration-700">
-            <h1 className="text-xl font-black text-[#263B2B] dark:text-[#F4E7C5] tracking-tight leading-tight">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 pb-3">
+            <h1 className="text-xl font-semibold text-ink tracking-tight leading-tight">
               {dynamicTitle}
             </h1>
 
             <div className="flex items-center gap-2">
-              <span className="flex h-2 w-2 rounded-full bg-[#6F8F72] animate-pulse" />
-              <p className="text-sm text-[#6F8F72] dark:text-[#D6B56D] font-bold lowercase">
-                {transactions.length} {t.history.results}
+              <p className="text-sm text-muted lowercase">
+                {totalCount} {t.history.results}
               </p>
             </div>
           </div>
 
           {/* Toolbar */}
-          <div className="flex flex-row justify-between gap-3 mb-3">
-            <div className="w-full max-w-md">
+          <div className="mb-3 flex flex-wrap justify-between gap-3">
+            <div className="w-full sm:max-w-sm">
               <SearchInput
                 value={searchTerm}
                 onChange={setSearchTerm}
@@ -444,11 +390,7 @@ export default function History() {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="px-3 py-2 rounded-2xl
-                bg-[#FFF9E8] dark:bg-[#263B2B]/70
-                border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-                text-xs font-black text-[#263B2B] dark:text-[#F4E7C5]
-                outline-none focus:ring-2 focus:ring-[#C86B3C]/25"
+                className="px-3 py-2 rounded-lg bg-surface border border-line text-sm font-medium text-ink outline-none focus:ring-2 focus:ring-primary/30"
               >
                 <option value="newest">{t.history.newest}</option>
                 <option value="oldest">{t.history.oldest}</option>
@@ -458,33 +400,26 @@ export default function History() {
 
               <button
                 onClick={() => setShowFilter(!showFilter)}
-                className="p-2.5 rounded-2xl
-                bg-[#FFF9E8] dark:bg-[#263B2B]/70
-                border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-                text-[#6F8F72] dark:text-[#D6B56D]
-                hover:bg-[#F4E7C5]/80 dark:hover:bg-[#F4E7C5]/10
-                hover:text-[#C86B3C]
-                transition-all active:scale-95"
+                type="button"
+                aria-expanded={showFilter}
+                className="btn-secondary px-3"
               >
                 <ListFilter size={18} />
+                {t.history.filter}
               </button>
 
               <button
                 onClick={handleExport}
                 disabled={exporting}
-                className="p-2.5 rounded-2xl
-                bg-[#FFF9E8] dark:bg-[#263B2B]/70
-                border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-                text-[#6F8F72] dark:text-[#D6B56D]
-                hover:bg-[#6F8F72] hover:text-[#FFF4D8]
-                transition-all active:scale-95 disabled:opacity-50"
-                title="Export Excel"
+                type="button"
+                className="btn-secondary px-3"
               >
                 {exporting ? (
                   <Loader2 size={18} className="animate-spin" />
                 ) : (
                   <FileDown size={18} />
                 )}
+                {t.history.export}
               </button>
             </div>
           </div>
@@ -499,52 +434,46 @@ export default function History() {
           >
             {/* Table card */}
             <div
-              className="relative overflow-hidden
-              bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-              rounded-[2rem]
-              border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              shadow-[0_18px_45px_rgba(38,59,43,0.08)]"
+              className="relative overflow-hidden bg-surface rounded-xl border border-line"
             >
               {loading && (
                 <div className="p-12 flex justify-center">
-                  <Loader2 className="animate-spin text-[#C86B3C]" />
+                  <Loader2 className="animate-spin text-primary" />
                 </div>
               )}
 
               {!loading && transactions.length > 0 && (
                 <>
                   <div className="overflow-x-auto custom-scrollbar">
-                    <div className="max-h-[520px] overflow-y-auto custom-scrollbar">
+                    <div>
                       <table
-                        className={`w-full relative table-fixed ${
-                          showFilter ? "min-w-[600px]" : "min-w-[800px]"
-                        } text-left border-collapse`}
+                        className="w-full table-fixed border-collapse text-left"
                       >
-                        <thead className="sticky top-0 z-10 bg-[#F4E7C5] dark:bg-[#1F2E24]">
-                          <tr className="border-b border-[#D6B56D]/35 dark:border-[#F4E7C5]/10">
-                            <th className="w-[40%] p-4 text-[11px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D]">
+                        <thead className="sticky top-0 z-10 bg-subtle">
+                          <tr className="border-b border-line">
+                            <th className="p-4 text-sm font-medium text-muted">
                               {t.common.transactions} / {t.common.categories}
                             </th>
 
-                            <th className="w-[20%] p-4 text-[11px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] hidden md:table-cell">
+                            <th className="w-[20%] p-4 text-sm font-medium text-muted hidden md:table-cell">
                               {t.common.accounts}
                             </th>
 
-                            <th className="w-[15%] p-4 text-[11px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] hidden sm:table-cell">
+                            <th className="w-28 p-4 text-sm font-medium text-muted hidden md:table-cell">
                               {t.common.date}
                             </th>
 
-                            <th className="w-[15%] p-4 text-[11px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] text-right">
+                            <th className="w-36 p-4 text-sm font-medium text-muted text-right">
                               {t.common.amount}
                             </th>
 
-                            <th className="p-4 text-[11px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] text-center w-24">
+                            <th className="p-4 text-sm font-medium text-muted hidden w-28 text-center md:table-cell">
                               {t.common.actions}
                             </th>
                           </tr>
                         </thead>
 
-                        <tbody className="divide-y divide-[#D6B56D]/25 dark:divide-[#F4E7C5]/10">
+                        <tbody className="divide-y divide-line">
                           {sortedTransactions.map((item) => {
                             const disabledActions = !canEditOrDelete(item);
                             const displayTitle = getDisplayTitle(item);
@@ -567,14 +496,12 @@ export default function History() {
                                   setSelectedTransaction(item);
                                   setIsDetailOpen(true);
                                 }}
-                                className="group hover:bg-[#F4E7C5]/55 dark:hover:bg-[#F4E7C5]/10 transition-colors cursor-pointer"
+                                className="group hover:bg-subtle transition-colors cursor-pointer"
                               >
                                 <td className="p-2">
                                   <div className="flex items-center gap-3">
                                     <div
-                                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${getTypeIconBoxClass(
-                                        item,
-                                      )}`}
+                                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-primary-soft text-primary`}
                                     >
                                       <DynamicIcon
                                         name={getTypeIcon(item)}
@@ -583,50 +510,46 @@ export default function History() {
                                     </div>
 
                                     <div className="min-w-0">
-                                      <p className="font-black text-sm text-[#263B2B] dark:text-[#F4E7C5] truncate">
+                                      <p className="font-semibold text-sm text-ink truncate">
                                         {displayTitle}
                                       </p>
 
-                                      {showCategorySubtitle && (
-                                        <p className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase tracking-wider">
-                                          {categoryDisplayLabel}
-                                        </p>
-                                      )}
+                                      <p className="truncate text-sm text-muted">
+                                        <span className="md:hidden">
+                                          {formatDayMonth(item.transactionDate)}
+                                          {showCategorySubtitle && " · "}
+                                        </span>
+                                        {showCategorySubtitle &&
+                                          categoryDisplayLabel}
+                                      </p>
                                     </div>
                                   </div>
                                 </td>
 
                                 <td className="p-2 hidden md:table-cell">
-                                  <span
-                                    className="px-2 py-1 rounded-xl
-                                    bg-[#F4E7C5]/80 dark:bg-[#F4E7C5]/10
-                                    border border-[#D6B56D]/30 dark:border-[#F4E7C5]/10
-                                    text-[10px] font-bold text-[#7A6F45] dark:text-[#F4E7C5]/70"
-                                  >
+                                  <span className="block truncate px-2 text-sm text-muted">
                                     {item.accountName || "--"}
                                   </span>
                                 </td>
 
-                                <td className="p-2 text-xs text-[#7A6F45] dark:text-[#F4E7C5]/65 hidden sm:table-cell font-bold">
-                                  {new Date(
-                                    item.transactionDate,
-                                  ).toLocaleDateString("vi-VN")}
+                                <td className="p-2 text-xs text-muted hidden md:table-cell">
+                                  {formatDay(item.transactionDate)}
                                 </td>
 
                                 <td
-                                  className={`p-2 text-right font-black text-sm whitespace-nowrap ${getAmountColor(
+                                  className={`p-2 text-right font-semibold text-sm whitespace-nowrap ${getAmountColor(
                                     item,
                                   )}`}
                                 >
-                                  {getAmountPrefix(item)}
+                                  {amountSign(item.type)}
                                   {formatMoney(
                                     item.amount,
                                     item.currency || currency,
                                   )}
                                 </td>
 
-                                <td className="p-2">
-                                  <div className="flex items-center justify-center gap-2">
+                                <td className="hidden p-2 md:table-cell">
+                                  <div className="flex items-center justify-center">
                                     <button
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -635,8 +558,8 @@ export default function History() {
                                       disabled={disabledActions}
                                       className={`p-2 rounded-xl transition-colors ${
                                         disabledActions
-                                          ? "text-[#BFA66A]/50 cursor-not-allowed"
-                                          : "text-[#5F8A8B] hover:text-[#FFF4D8] hover:bg-[#5F8A8B]"
+                                          ? "text-muted cursor-not-allowed"
+                                          : "text-muted hover:bg-subtle hover:text-ink"
                                       }`}
                                       title={
                                         disabledActions
@@ -655,8 +578,8 @@ export default function History() {
                                       disabled={disabledActions}
                                       className={`p-2 rounded-xl transition-colors ${
                                         disabledActions
-                                          ? "text-[#BFA66A]/50 cursor-not-allowed"
-                                          : "text-[#C86B3C] hover:text-[#FFF4D8] hover:bg-[#C86B3C]"
+                                          ? "text-muted cursor-not-allowed"
+                                          : "text-danger hover:bg-danger-soft"
                                       }`}
                                       title={
                                         disabledActions
@@ -678,30 +601,23 @@ export default function History() {
 
                   {/* Pagination */}
                   <div
-                    className="px-4 py-3
-                    border-t border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-                    bg-[#F4E7C5]/80 dark:bg-[#1F2E24]/95
-                    flex flex-row items-center justify-between gap-4"
+                    className="px-4 py-3 border-t border-line bg-subtle flex flex-row items-center justify-between gap-4"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase tracking-widest">
+                      <span className="text-sm font-medium text-muted">
                         {t.common.show}
                       </span>
 
                       <select
                         value={pageSize}
                         onChange={(e) => setPageSize(Number(e.target.value))}
-                        className="bg-[#FFF9E8] dark:bg-[#263B2B]
-                        border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-                        text-[#263B2B] dark:text-[#F4E7C5]
-                        rounded-xl text-[11px] font-black py-1 px-2
-                        focus:outline-none focus:ring-2 focus:ring-[#C86B3C]/25"
+                        className="bg-surface border border-line text-ink rounded-xl text-sm font-medium py-1 px-2 focus:outline-none focus:ring-2 focus:ring-primary/30"
                       >
                         {[5, 10, 15, 30, 50, 100].map((size) => (
                           <option
                             key={size}
                             value={size}
-                            className="bg-[#FFF9E8] text-[#263B2B]"
+                            className="bg-surface text-ink"
                           >
                             {size}
                           </option>
@@ -709,7 +625,7 @@ export default function History() {
                       </select>
                     </div>
 
-                    <div className="text-[11px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase tracking-widest">
+                    <div className="text-sm font-medium text-muted">
                       {t.common.page} {page} /{" "}
                       {Math.max(1, Math.ceil(totalCount / pageSize))}
                     </div>
@@ -718,12 +634,7 @@ export default function History() {
                       <button
                         onClick={() => fetchHistory(page - 1)}
                         disabled={page === 1 || loading}
-                        className="px-3 py-1.5 rounded-xl
-                        border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-                        text-[#7A6F45] dark:text-[#F4E7C5]
-                        text-[10px] font-black uppercase
-                        hover:bg-[#FFF9E8] dark:hover:bg-[#F4E7C5]/10
-                        disabled:opacity-30 transition-all"
+                        className="px-3 py-1.5 rounded-xl border border-line text-muted text-sm font-medium hover:bg-surface disabled:opacity-30 transition-all"
                       >
                         {t.common.prev}
                       </button>
@@ -731,12 +642,7 @@ export default function History() {
                       <button
                         onClick={() => fetchHistory(page + 1)}
                         disabled={!hasMore || loading}
-                        className="px-4 py-1.5 rounded-xl
-                        bg-[#C86B3C] text-[#FFF4D8]
-                        text-[10px] font-black uppercase
-                        shadow-[0_10px_24px_rgba(200,107,60,0.22)]
-                        disabled:bg-[#BFA66A] disabled:opacity-60
-                        transition-all"
+                        className="px-4 py-1.5 rounded-xl bg-primary text-on-primary text-sm font-medium disabled:bg-subtle disabled:opacity-60 transition-all"
                       >
                         {t.common.next}
                       </button>
@@ -746,20 +652,34 @@ export default function History() {
               )}
 
               {!loading && transactions.length === 0 && (
-                <div className="p-20 text-center text-[#C86B3C] font-black uppercase text-[15px] tracking-widest">
-                  {t.common.noData}
+                <div className="px-5 py-16 text-center text-sm text-muted">
+                  <p>{hasFilter ? t.history.noMatch : t.history.empty}</p>
+                  {hasFilter ? (
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="btn-secondary mt-4"
+                    >
+                      {t.common.clearFilters}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => navigate("/addExpense")}
+                      className="btn-primary mt-4"
+                    >
+                      {t.nav.addExpense}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
 
             {/* FilterBar */}
             {showFilter && (
-              <aside className="self-start lg:sticky lg:top-4">
+              <aside className="order-first self-start lg:order-none lg:sticky lg:top-4">
                 <div
-                  className="overflow-hidden rounded-[2rem]
-                  bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-                  border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-                  shadow-[0_18px_45px_rgba(38,59,43,0.08)]"
+                  className="overflow-hidden rounded-xl bg-surface border border-line"
                 >
                   <FilterBar
                     type={type}
@@ -772,14 +692,7 @@ export default function History() {
                     selectedCategoryId={selectedCategoryId}
                     setSelectedCategoryId={setSelectedCategoryId}
                     getCategoryLabel={(c) => c.name}
-                    onReset={() => {
-                      setSearchTerm("");
-                      setType("all");
-                      setFromDate("");
-                      setToDate("");
-                      setSelectedCategoryId(null);
-                      navigate("/history");
-                    }}
+                    onReset={clearFilters}
                   />
                 </div>
               </aside>
@@ -818,15 +731,39 @@ export default function History() {
           )}
 
           {isDetailOpen && selectedTransaction && (
-            <div className="fixed inset-0 z-[1000] bg-[#FFF4D8] dark:bg-[#1F2E24] backdrop-blur-md flex items-center justify-center p-4">
+            <ModalPortal
+              label={t.transaction.transactionDetails}
+              onClose={() => {
+                setIsDetailOpen(false);
+                setSelectedTransaction(null);
+              }}
+            >
+              <div className="absolute inset-0 flex items-center justify-center bg-scrim p-4">
               <TransactionDetail
                 transaction={selectedTransaction}
+                onEdit={
+                  canEditOrDelete(selectedTransaction)
+                    ? () => {
+                        setIsDetailOpen(false);
+                        handleEditClick(selectedTransaction);
+                      }
+                    : undefined
+                }
+                onDelete={
+                  canEditOrDelete(selectedTransaction)
+                    ? () => {
+                        setIsDetailOpen(false);
+                        openDeleteModal(selectedTransaction);
+                      }
+                    : undefined
+                }
                 onClose={() => {
                   setIsDetailOpen(false);
                   setSelectedTransaction(null);
                 }}
               />
-            </div>
+              </div>
+            </ModalPortal>
           )}
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { useTranslation } from "../hook/useTranslation";
 import { RotateCcw } from "lucide-react";
 
 import {
@@ -37,29 +38,27 @@ export default function FilterBar({
   getCategoryLabel,
   onReset,
 }: FilterBarProps) {
+  const { t } = useTranslation();
   const inputClass =
-    "w-full rounded-2xl bg-[#FFF9E8] dark:bg-[#263B2B]/80 border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10 px-3 py-3 text-xs font-bold text-[#263B2B] dark:text-[#F4E7C5] outline-none focus:ring-2 focus:ring-[#C86B3C]/30 focus:border-[#C86B3C]/50 transition-all";
+    "w-full rounded-lg bg-surface border border-line px-3 py-3 text-sm font-medium text-ink outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/40 transition-all";
 
   const labelClass =
-    "text-[10px] font-black uppercase tracking-[0.18em] text-[#6F8F72] dark:text-[#D6B56D]";
+    "text-sm font-medium text-muted ";
 
   return (
     <aside
-      className="h-full w-full
-      bg-[#FFF9E8]/90 dark:bg-[#263B2B]/80
-      border-l border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-      p-4 overflow-y-auto custom-scrollbar"
+      className="h-full w-full bg-surface border-l border-line p-4 overflow-y-auto custom-scrollbar"
     >
       <div className="space-y-3">
         <div>
-          <h3 className="font-black uppercase tracking-[0.22em] text-[#6F8F72] dark:text-[#D6B56D]">
-            Bộ lọc
+          <h3 className="font-semibold text-muted">
+            {t.common.filters}
           </h3>
         </div>
 
         {/* Loại giao dịch */}
         <div className="space-y-2">
-          <label className={labelClass}>Loại giao dịch</label>
+          <label className={labelClass}>{t.common.transactionType}</label>
 
           <select
             value={type}
@@ -74,18 +73,18 @@ export default function FilterBar({
             }}
             className={inputClass}
           >
-            <option value="all">Tất cả</option>
-            <option value={TransactionType.Expense}>Chi tiêu</option>
-            <option value={TransactionType.Income}>Thu nhập</option>
-            <option value={TransactionType.Lend}>Cho vay</option>
-            <option value={TransactionType.Borrow}>Đi vay</option>
-            <option value={TransactionType.Transfer}>Chuyển khoản</option>
+            <option value="all">{t.common.all}</option>
+            <option value={TransactionType.Expense}>{t.common.expense}</option>
+            <option value={TransactionType.Income}>{t.common.income}</option>
+            <option value={TransactionType.Lend}>{t.common.lend}</option>
+            <option value={TransactionType.Borrow}>{t.common.borrow2}</option>
+            <option value={TransactionType.Transfer}>{t.common.transfer2}</option>
           </select>
         </div>
 
         {/* Danh mục */}
         <div>
-          <label className={labelClass}>Danh mục</label>
+          <label className={labelClass}>{t.quick.category}</label>
 
           <select
             value={selectedCategoryId ?? ""}
@@ -96,7 +95,7 @@ export default function FilterBar({
             }
             className={inputClass}
           >
-            <option value="">Tất cả danh mục</option>
+            <option value="">{t.common.allCategories}</option>
 
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
@@ -108,7 +107,7 @@ export default function FilterBar({
 
         {/* Ngày bắt đầu */}
         <div className="space-y-2">
-          <label className={labelClass}>Từ ngày</label>
+          <label className={labelClass}>{t.common.fromDate}</label>
 
           <input
             type="date"
@@ -120,7 +119,7 @@ export default function FilterBar({
 
         {/* Ngày kết thúc */}
         <div className="space-y-2">
-          <label className={labelClass}>Đến ngày</label>
+          <label className={labelClass}>{t.common.toDate}</label>
 
           <input
             type="date"
@@ -134,17 +133,10 @@ export default function FilterBar({
         <button
           type="button"
           onClick={onReset}
-          className="w-full rounded-2xl py-3.5
-          bg-[#F4E7C5]/75 hover:bg-[#E7C87D]/60
-          dark:bg-[#F4E7C5]/10 dark:hover:bg-[#F4E7C5]/15
-          border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-          text-[#7A6F45] dark:text-[#D6B56D]
-          font-black text-[10px] uppercase tracking-[0.18em]
-          transition-all active:scale-95
-          flex items-center justify-center gap-2 mt-3"
+          className="w-full rounded-lg py-3.5 bg-subtle hover:bg-subtle border border-line text-muted font-semibold text-xs transition-all flex items-center justify-center gap-2 mt-3"
         >
           <RotateCcw size={14} strokeWidth={3} />
-          Đặt lại
+          {t.filter.reset}
         </button>
       </div>
     </aside>

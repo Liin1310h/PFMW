@@ -1,3 +1,4 @@
+import { useTranslation } from "../../hook/useTranslation";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import ModalPortal from "./ModalPortal"; // Đảm bảo import đúng đường dẫn của bạn
 
@@ -19,50 +20,35 @@ export default function ConfirmModal({
   onConfirm,
   title,
   description,
-  confirmText = "Đồng ý",
-  cancelText = "Hủy bỏ",
+  confirmText,
+  cancelText,
   variant = "danger",
   closeOnConfirm = true,
 }: ConfirmModalProps) {
+  const { t } = useTranslation();
   if (!isOpen) return null;
 
   const isDanger = variant === "danger";
 
   return (
-    <ModalPortal>
+    <ModalPortal onClose={onClose}>
       <div className="absolute inset-0 z-[1000] flex items-center justify-center p-4">
         {/* Backdrop */}
         <div
-          className="absolute inset-0 bg-[#FFF4D8]/85 dark:bg-[#1F2E24]/75 backdrop-blur-md animate-in fade-in duration-300"
+          className="absolute inset-0 bg-scrim duration-300"
           onClick={onClose}
         />
 
         {/* Modal */}
         <div
-          className="relative w-full max-w-[450px] overflow-hidden
-          rounded-[2rem]
-          bg-[#FFF9E8] dark:bg-[#263B2B]
-          border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-          shadow-[0_30px_90px_rgba(0,0,0,0.38)]
-          p-7 sm:p-8
-          animate-in zoom-in-95 slide-in-from-bottom-8 duration-300"
+          className="relative w-full max-w-[450px] overflow-hidden rounded-xl bg-surface border border-line shadow-overlay p-7 sm:p-8 duration-300"
         >
-          {/* Retro decor */}
-          <div className="pointer-events-none absolute -top-20 -right-16 h-52 w-52 rounded-full bg-[#D6B56D]/22 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-20 -left-16 h-52 w-52 rounded-full bg-[#C86B3C]/16 blur-3xl" />
-          <div className="pointer-events-none absolute inset-0 opacity-[0.06] bg-[radial-gradient(circle_at_1px_1px,#263B2B_1px,transparent_0)] [background-size:16px_16px]" />
-
           {/* Close */}
           <button
             type="button"
             onClick={onClose}
-            className="absolute right-4 top-4 z-20 h-10 w-10 rounded-2xl
-            bg-[#F4E7C5]/70 text-[#263B2B]
-            hover:bg-[#C86B3C] hover:text-[#FFF4D8]
-            dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]
-            dark:hover:bg-[#C86B3C]
-            transition-all active:scale-95
-            flex items-center justify-center"
+            aria-label={t.common.close}
+            className="absolute right-4 top-4 z-20 h-11 w-11 rounded-lg text-muted hover:bg-subtle hover:text-ink transition-all flex items-center justify-center"
           >
             <X size={19} />
           </button>
@@ -70,28 +56,28 @@ export default function ConfirmModal({
           <div className="relative z-10">
             {/* Icon */}
             <div
-              className={`w-16 h-16 mx-auto mb-2 rounded-3xl flex items-center justify-center
-              shadow-[0_14px_32px_rgba(38,59,43,0.16)]
+              className={`mx-auto mb-3 size-12 rounded-xl flex items-center justify-center
+              
               ${
                 isDanger
-                  ? "bg-[#C86B3C]/15 text-[#C86B3C]"
-                  : "bg-[#6F8F72]/15 text-[#6F8F72]"
+                  ? "bg-danger-soft text-danger"
+                  : "bg-primary-soft text-muted"
               }`}
             >
               {isDanger ? (
-                <AlertCircle size={32} strokeWidth={2.5} />
+                <AlertCircle size={24} />
               ) : (
-                <CheckCircle2 size={32} strokeWidth={2.5} />
+                <CheckCircle2 size={24} />
               )}
             </div>
 
             {/* Text */}
             <div className="text-center space-y-2 mb-4">
-              <h3 className="text-base font-black text-[#263B2B] dark:text-[#F4E7C5] uppercase tracking-wider">
+              <h3 className="text-base font-semibold text-ink">
                 {title}
               </h3>
 
-              <p className="text-sm text-[#7A6F45] dark:text-[#F4E7C5]/65 font-semibold leading-relaxed px-2">
+              <p className="text-sm text-muted font-normal leading-relaxed px-2">
                 {description}
               </p>
             </div>
@@ -106,31 +92,25 @@ export default function ConfirmModal({
                     onClose();
                   }
                 }}
-                className={`w-full py-4 rounded-2xl
-                text-[11px] font-black uppercase tracking-[0.15em]
-                shadow-[0_16px_36px_rgba(38,59,43,0.16)]
-                transition-all active:scale-95 text-[#FFF4D8]
+                className={`w-full py-3 rounded-lg
+                text-sm font-medium  
+                
+                transition-all  text-on-primary
                 ${
                   isDanger
-                    ? "bg-[#C86B3C] hover:bg-[#9F4D2E]"
-                    : "bg-[#6F8F72] hover:bg-[#55745A]"
+                    ? "bg-danger hover:opacity-90"
+                    : "bg-primary hover:bg-primary-strong"
                 }`}
               >
-                {confirmText}
+                {confirmText ?? t.common.ok}
               </button>
 
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-4 rounded-2xl
-                text-[11px] font-black uppercase tracking-[0.15em]
-                text-[#7A6F45] hover:text-[#263B2B]
-                hover:bg-[#F4E7C5]/80
-                dark:text-[#D6B56D] dark:hover:text-[#F4E7C5]
-                dark:hover:bg-[#F4E7C5]/10
-                transition-all active:scale-95"
+                className="w-full py-3 rounded-lg text-sm font-medium text-muted hover:text-ink hover:bg-subtle transition-all"
               >
-                {cancelText}
+                {cancelText ?? t.common.cancel}
               </button>
             </div>
           </div>

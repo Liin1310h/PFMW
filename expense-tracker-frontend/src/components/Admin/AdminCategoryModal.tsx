@@ -1,4 +1,7 @@
+import { useTranslation } from "../../hook/useTranslation";
+import { fillText, getT } from "../../utils/i18n";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import ModalPortal from "../Base/ModalPortal";
 import {
   FileText,
   FolderTree,
@@ -88,43 +91,59 @@ const SPENDING_PRIORITY_OPTIONS: Array<{
 }> = [
   {
     value: SpendingPriority.Mandatory,
-    label: "Bắt buộc",
-    description: "Khoản cần ưu tiên cao và khó cắt giảm.",
+    get label() {
+      return getT().dashboard.prioMandatory;
+    },
+    get description() {
+      return getT().common.highPrioritySpendingThatIsHard;
+    },
   },
   {
     value: SpendingPriority.Essential,
-    label: "Thiết yếu",
-    description: "Khoản cần thiết trong sinh hoạt thường ngày.",
+    get label() {
+      return getT().dashboard.prioEssential;
+    },
+    get description() {
+      return getT().common.neededForEverydayLife;
+    },
   },
   {
     value: SpendingPriority.Flexible,
-    label: "Linh hoạt",
-    description: "Có thể điều chỉnh khi cần cân đối ngân sách.",
+    get label() {
+      return getT().dashboard.prioFlexible;
+    },
+    get description() {
+      return getT().common.canBeAdjustedToBalanceThe;
+    },
   },
   {
     value: SpendingPriority.Discretionary,
-    label: "Tùy ý",
-    description: "Có thể cắt giảm mà ít ảnh hưởng đến nhu cầu chính.",
+    get label() {
+      return getT().common.optional;
+    },
+    get description() {
+      return getT().common.canBeCutWithLittleEffect;
+    },
   },
 ];
 
 const AVAILABLE_COLORS = [
-  "#C86B3C",
-  "#6F8F72",
-  "#D6B56D",
-  "#5F8A8B",
-  "#9F4D2E",
-  "#BFA66A",
-  "#7A6F45",
-  "#E7C87D",
-  "#263B2B",
-  "#55745A",
-  "#A65F3C",
-  "#8B7A4B",
-  "#4F6F52",
-  "#B7825B",
-  "#9C6B38",
-  "#5E6E4A",
+  "#56488F",
+  "#7A6DB0",
+  "#A097C6",
+  "#3F6C7A",
+  "#6A93A0",
+  "#4C7A63",
+  "#86A894",
+  "#8A5A78",
+  "#B08AA2",
+  "#9A5B52",
+  "#C08C80",
+  "#8A744A",
+  "#B5A17A",
+  "#4E5D8A",
+  "#8590B5",
+  "#6B6780",
 ];
 
 export default function AdminCategoryModal({
@@ -136,6 +155,7 @@ export default function AdminCategoryModal({
   title,
   submitText,
 }: Props) {
+  const { t } = useTranslation();
   const isEditing = Boolean(initialData);
   const isCreatingChild = !isEditing && Boolean(parentTemplate);
 
@@ -144,7 +164,7 @@ export default function AdminCategoryModal({
   const [type, setType] = useState<AdminCategoryType>(CATEGORY_TYPE_EXPENSE);
 
   const [selectedIcon, setSelectedIcon] = useState("Tag");
-  const [selectedColor, setSelectedColor] = useState("#C86B3C");
+  const [selectedColor, setSelectedColor] = useState("#56488F");
 
   const [description, setDescription] = useState("");
   const [sortOrder, setSortOrder] = useState(0);
@@ -168,7 +188,7 @@ export default function AdminCategoryModal({
       setName(initialData.name);
       setType(initialData.type);
       setSelectedIcon(initialData.icon || "Tag");
-      setSelectedColor(initialData.color || "#C86B3C");
+      setSelectedColor(initialData.color || "#56488F");
       setDescription(initialData.description || "");
       setSortOrder(initialData.sortOrder);
 
@@ -188,7 +208,7 @@ export default function AdminCategoryModal({
 
       setSelectedIcon("Tag");
 
-      setSelectedColor(parentTemplate?.color ?? "#C86B3C");
+      setSelectedColor(parentTemplate?.color ?? "#56488F");
 
       setDescription("");
       setSortOrder(0);
@@ -236,14 +256,14 @@ export default function AdminCategoryModal({
   const modalTitle =
     title ??
     (isEditing
-      ? "Chỉnh sửa danh mục mẫu"
+      ? t.admin.editTemplateCategory
       : isCreatingChild
-        ? `Thêm danh mục con cho ${parentTemplate?.name}`
-        : "Tạo danh mục mẫu");
+        ? fillText(t.common.addASubcategoryTo, parentTemplate?.name)
+        : t.admin.createTemplateCategory);
 
   const modalSubmitText = isSubmitting
-    ? "ĐANG LƯU..."
-    : (submitText ?? (isEditing ? "CẬP NHẬT" : "TẠO DANH MỤC"));
+    ? t.common.saving
+    : (submitText ?? (isEditing ? t.common.update : t.common.createCategory));
 
   const handleClose = () => {
     if (isSubmitting) {
@@ -269,27 +289,27 @@ export default function AdminCategoryModal({
     const normalizedName = name.trim();
 
     if (!normalizedName) {
-      toast.error("Vui lòng nhập tên danh mục mẫu.");
+      toast.error(t.admin.enterATemplateCategoryName);
       return;
     }
 
     if (normalizedName.length > 100) {
-      toast.error("Tên danh mục không được vượt quá 100 ký tự.");
+      toast.error(t.common.theCategoryNameCannotBeLonger);
       return;
     }
 
     if (!isEditing && !code.trim()) {
-      toast.error("Tên danh mục cần chứa ít nhất một chữ cái hoặc chữ số.");
+      toast.error(t.admin.theCategoryNameNeedsAtLeast);
       return;
     }
 
     if (description.trim().length > 500) {
-      toast.error("Mô tả không được vượt quá 500 ký tự.");
+      toast.error(t.common.theDescriptionCannotBeLongerThan);
       return;
     }
 
     if (!Number.isInteger(sortOrder) || sortOrder < 0) {
-      toast.error("Thứ tự hiển thị phải là số nguyên không âm.");
+      toast.error(t.admin.theDisplayOrderMustBeA);
       return;
     }
 
@@ -337,7 +357,7 @@ export default function AdminCategoryModal({
     } catch (error) {
       console.error(error);
 
-      toast.error(getErrorMessage(error, "Có lỗi xảy ra. Vui lòng thử lại."));
+      toast.error(getErrorMessage(error, t.admin.somethingWentWrongPleaseTryAgain));
     } finally {
       setIsSubmitting(false);
     }
@@ -348,37 +368,30 @@ export default function AdminCategoryModal({
   }
 
   return (
-    <div className="absolute inset-0 z-[100] flex items-center justify-center bg-[#263B2B]/78 p-4 backdrop-blur-xl">
+    <ModalPortal onClose={handleClose}>
+    <div className="absolute inset-0 z-[100] flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-[#263B2B]/20 backdrop-blur-[2px] pointer-events-auto"
+        className="absolute inset-0 bg-scrim pointer-events-auto"
         onClick={onClose}
       />
       <div
-        className="relative z-10 mx-auto h-full w-full max-w-2xl
-        pointer-events-auto overflow-hidden
-        rounded-[2rem]
-        bg-[#FFF9E8] dark:bg-[#263B2B]
-        border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-        shadow-[0_30px_90px_rgba(0,0,0,0.28)]
-        animate-in slide-in-from-right-8 fade-in duration-300"
+        className="relative z-10 mx-auto h-full w-full max-w-2xl pointer-events-auto overflow-hidden rounded-xl bg-surface border border-line shadow-overlay duration-300"
       >
-        <div className="pointer-events-none absolute -top-24 -right-20 h-64 w-64 rounded-full bg-[#D6B56D]/22 blur-3xl" />
 
-        <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#C86B3C]/16 blur-3xl" />
 
         <div className="relative z-10 flex justify-center py-3 md:hidden">
-          <div className="h-1.5 w-12 rounded-full bg-[#D6B56D]/60 dark:bg-[#F4E7C5]/20" />
+          <div className="h-1.5 w-12 rounded-full bg-subtle" />
         </div>
 
-        <div className="relative z-10 flex items-center justify-between border-b border-[#D6B56D]/35 px-5 py-4 dark:border-[#F4E7C5]/10">
+        <div className="relative z-10 flex items-center justify-between border-b border-line px-5 py-4">
           <div>
-            <h2 className="text-lg font-black uppercase text-[#263B2B] dark:text-[#F4E7C5]">
+            <h2 className="text-lg font-semibold text-ink">
               {modalTitle}
             </h2>
 
             {parentTemplate && !isEditing && (
-              <p className="mt-1 text-xs font-semibold text-[#7A6F45] dark:text-[#F4E7C5]/55">
-                Danh mục cha: <strong>{parentTemplate.name}</strong>
+              <p className="mt-1 text-sm font-medium text-muted">
+                {t.common.parentCategory} <strong>{parentTemplate.name}</strong>
               </p>
             )}
           </div>
@@ -387,11 +400,7 @@ export default function AdminCategoryModal({
             type="button"
             onClick={handleClose}
             disabled={isSubmitting}
-            className="flex h-10 w-10 items-center justify-center rounded-2xl
-              bg-[#F4E7C5]/70 text-[#263B2B]
-              hover:bg-[#C86B3C] hover:text-[#FFF4D8]
-              dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]
-              transition-all active:scale-95 disabled:opacity-50"
+            className="flex h-10 w-10 items-center justify-center rounded-lg bg-subtle text-ink hover:bg-subtle hover:text-ink transition-all disabled:opacity-50"
           >
             <X size={20} />
           </button>
@@ -400,13 +409,10 @@ export default function AdminCategoryModal({
         <div className="relative z-10 max-h-[calc(92vh-150px)] overflow-y-auto p-5 space-y-5 custom-scrollbar">
           {/* Preview */}
           <div
-            className="rounded-[2rem]
-              bg-[#F4E7C5]/65 dark:bg-[#F4E7C5]/10
-              border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-              p-4 flex items-center gap-4"
+            className="rounded-xl bg-subtle border border-line p-4 flex items-center gap-4"
           >
             <div
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#D6B56D]/35"
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-line"
               style={{
                 backgroundColor: `${selectedColor}20`,
               }}
@@ -420,18 +426,18 @@ export default function AdminCategoryModal({
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="truncate text-lg font-black text-[#263B2B] dark:text-[#F4E7C5]">
-                  {name || "Tên danh mục mẫu"}
+                <p className="truncate text-lg font-semibold text-ink">
+                  {name || t.admin.templateCategoryName}
                 </p>
 
                 <span
-                  className={`rounded-full px-2.5 py-1 text-[9px] font-black uppercase ${
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold  ${
                     type === CATEGORY_TYPE_EXPENSE
-                      ? "bg-[#C86B3C]/12 text-[#C86B3C]"
-                      : "bg-[#6F8F72]/15 text-[#6F8F72]"
+                      ? "bg-primary-soft text-primary"
+                      : "bg-primary-soft text-muted"
                   }`}
                 >
-                  {type === CATEGORY_TYPE_EXPENSE ? "Chi tiêu" : "Thu nhập"}
+                  {type === CATEGORY_TYPE_EXPENSE ? t.common.expense : t.common.income}
                 </span>
               </div>
             </div>
@@ -446,7 +452,7 @@ export default function AdminCategoryModal({
           >
             {/* Type */}
             <FieldContainer>
-              <FieldLabel icon={<Layers3 size={13} />} text="Loại danh mục" />
+              <FieldLabel icon={<Layers3 size={13} />} text={t.common.categoryType} />
 
               <select
                 value={type}
@@ -462,14 +468,10 @@ export default function AdminCategoryModal({
                   }
                 }}
                 disabled={isEditing || isCreatingChild}
-                className="mt-2 w-full rounded-2xl border border-[#D6B56D]/30
-      bg-[#F4E7C5]/60 px-4 py-3 text-sm font-bold
-      text-[#263B2B] outline-none
-      disabled:cursor-not-allowed disabled:opacity-55
-      dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]"
+                className="mt-2 w-full rounded-lg border border-line bg-subtle px-4 py-3 text-sm font-medium text-ink outline-none disabled:cursor-not-allowed disabled:opacity-55"
               >
-                <option value={CATEGORY_TYPE_EXPENSE}>Chi tiêu</option>
-                <option value={CATEGORY_TYPE_INCOME}>Thu nhập</option>
+                <option value={CATEGORY_TYPE_EXPENSE}>{t.common.expense}</option>
+                <option value={CATEGORY_TYPE_INCOME}>{t.common.income}</option>
               </select>
             </FieldContainer>
 
@@ -478,17 +480,17 @@ export default function AdminCategoryModal({
               <FieldContainer>
                 <FieldLabel
                   icon={<FolderTree size={13} />}
-                  text="Danh mục cha"
+                  text={t.common.parentCategory2}
                 />
 
-                <div className="mt-2 rounded-2xl border border-[#D6B56D]/30 bg-[#F4E7C5]/55 px-4 py-3 dark:bg-[#F4E7C5]/10">
-                  <p className="font-bold text-[#263B2B] dark:text-[#F4E7C5]">
+                <div className="mt-2 rounded-lg border border-line bg-subtle px-4 py-3">
+                  <p className="font-medium text-ink">
                     {parentTemplate?.name ??
                       `Template #${initialData?.parentTemplateId}`}
                   </p>
 
-                  <p className="mt-0.5 text-[10px] font-semibold text-[#7A6F45]/65 dark:text-[#F4E7C5]/45">
-                    Không thể chuyển danh mục sang nhóm khác sau khi tạo.
+                  <p className="mt-0.5 text-sm font-medium text-muted">
+                    {t.common.youCannotMoveACategoryTo}
                   </p>
                 </div>
               </FieldContainer>
@@ -499,7 +501,7 @@ export default function AdminCategoryModal({
             <FieldContainer>
               <FieldLabel
                 icon={<Layers3 size={13} />}
-                text="Mức độ ưu tiên chi tiêu"
+                text={t.common.spendingPriority}
               />
 
               <div className="mt-3 grid grid-cols-2 gap-3">
@@ -508,17 +510,17 @@ export default function AdminCategoryModal({
                     key={option.value}
                     type="button"
                     onClick={() => setSpendingPriority(option.value)}
-                    className={`rounded-2xl border p-3 text-left transition-all ${
+                    className={`rounded-lg border p-3 text-left transition-all ${
                       spendingPriority === option.value
-                        ? "border-[#C86B3C] bg-[#C86B3C]/12"
-                        : "border-[#D6B56D]/35 bg-[#F4E7C5]/60"
+                        ? "border-primary bg-primary-soft"
+                        : "border-line bg-subtle"
                     }`}
                   >
-                    <p className="text-xs font-black uppercase text-[#263B2B] dark:text-[#F4E7C5]">
+                    <p className="text-sm font-medium text-ink">
                       {option.label}
                     </p>
 
-                    <p className="mt-1 text-[10px] font-semibold text-[#7A6F45]/70 dark:text-[#F4E7C5]/50">
+                    <p className="mt-1 text-sm font-medium text-muted">
                       {option.description}
                     </p>
                   </button>
@@ -526,8 +528,8 @@ export default function AdminCategoryModal({
               </div>
 
               {isCreatingChild && (
-                <p className="mt-2 px-2 text-[10px] font-semibold text-[#7A6F45]/65 dark:text-[#F4E7C5]/45">
-                  Mặc định kế thừa mức độ ưu tiên từ danh mục cha.
+                <p className="mt-2 px-2 text-sm font-medium text-muted">
+                  {t.common.byDefaultThePriorityComesFrom}
                 </p>
               )}
             </FieldContainer>
@@ -535,17 +537,14 @@ export default function AdminCategoryModal({
 
           {/* Name */}
           <FieldContainer>
-            <FieldLabel text="Tên danh mục" />
+            <FieldLabel text={t.common.categoryName} />
 
             <input
               value={name}
               onChange={(event) => handleNameChange(event.target.value)}
               maxLength={100}
-              placeholder="Ví dụ: Cà phê"
-              className="mt-1 w-full bg-transparent p-2 font-bold
-                text-[#263B2B] outline-none
-                placeholder:text-[#8B7A4B]/60
-                dark:text-[#F4E7C5]"
+              placeholder={t.admin.exampleCoffee}
+              className="mt-1 w-full bg-transparent p-2 font-medium text-ink outline-none placeholder:text-muted"
             />
           </FieldContainer>
 
@@ -557,18 +556,14 @@ export default function AdminCategoryModal({
               <div className="relative mt-2">
                 <Search
                   size={16}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-[#6F8F72]"
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-muted"
                 />
 
                 <input
                   value={searchTerm}
                   onChange={(event) => setSearchTerm(event.target.value)}
-                  placeholder="Tìm icon..."
-                  className="w-full rounded-2xl border border-[#D6B56D]/35
-                    bg-[#F4E7C5]/70 py-3 pl-10 pr-4
-                    text-sm font-bold text-[#263B2B] outline-none
-                    placeholder:text-[#8B7A4B]/60
-                    dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]"
+                  placeholder={t.common.searchIcons}
+                  className="w-full rounded-lg border border-line bg-subtle py-3 pl-10 pr-4 text-sm font-medium text-ink outline-none placeholder:text-muted"
                 />
               </div>
 
@@ -578,17 +573,17 @@ export default function AdminCategoryModal({
                     key={icon}
                     type="button"
                     onClick={() => setSelectedIcon(icon)}
-                    className={`flex h-10 items-center justify-center rounded-xl transition-all active:scale-95 ${
+                    className={`flex h-10 items-center justify-center rounded-xl transition-all  ${
                       selectedIcon === icon
-                        ? "bg-[#C86B3C]"
-                        : "bg-[#F4E7C5]/70 hover:bg-[#E7C87D]/60 dark:bg-[#F4E7C5]/10"
+                        ? "bg-primary"
+                        : "bg-subtle hover:bg-subtle "
                     }`}
                     title={icon}
                   >
                     <DynamicIcon
                       name={icon}
                       size={18}
-                      color={selectedIcon === icon ? "#FFF4D8" : selectedColor}
+                      color={selectedIcon === icon ? "rgb(var(--on-primary))" : "rgb(var(--ink))"}
                     />
                   </button>
                 ))}
@@ -596,7 +591,7 @@ export default function AdminCategoryModal({
             </FieldContainer>
 
             <FieldContainer>
-              <FieldLabel text="Màu sắc" />
+              <FieldLabel text={t.admin.color} />
 
               <div className="mt-3 grid grid-cols-4 gap-2">
                 {AVAILABLE_COLORS.map((color) => (
@@ -604,9 +599,9 @@ export default function AdminCategoryModal({
                     key={color}
                     type="button"
                     onClick={() => setSelectedColor(color)}
-                    className={`h-10 rounded-xl border-2 transition-all active:scale-95 ${
+                    className={`h-10 rounded-xl border-2 transition-all  ${
                       selectedColor === color
-                        ? "scale-105 border-[#263B2B] dark:border-[#F4E7C5]"
+                        ? "scale-105 border-primary "
                         : "border-transparent"
                     }`}
                     style={{
@@ -621,19 +616,14 @@ export default function AdminCategoryModal({
                 <button
                   type="button"
                   onClick={() => setShowPicker((current) => !current)}
-                  className="flex w-full items-center justify-center gap-2
-                    rounded-2xl border border-[#D6B56D]/35
-                    bg-[#F4E7C5]/70 py-3
-                    text-xs font-black uppercase tracking-widest
-                    text-[#7A6F45] transition-all active:scale-95
-                    dark:bg-[#F4E7C5]/10 dark:text-[#D6B56D]"
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-line bg-subtle py-3 text-sm font-medium text-muted transition-all"
                 >
                   <Palette size={15} />
-                  Tùy chỉnh
+                  {t.common.custom}
                 </button>
 
                 {showPicker && (
-                  <div className="absolute right-0 z-[120] mt-3 overflow-hidden rounded-2xl border border-[#D6B56D]/40 shadow-2xl">
+                  <div className="absolute right-0 z-[120] mt-3 overflow-hidden rounded-lg border border-line shadow-overlay">
                     <HexColorPicker
                       color={selectedColor}
                       onChange={setSelectedColor}
@@ -646,24 +636,18 @@ export default function AdminCategoryModal({
 
           {/* Description */}
           <FieldContainer>
-            <FieldLabel icon={<FileText size={13} />} text="Mô tả" />
+            <FieldLabel icon={<FileText size={13} />} text={t.common.description} />
 
             <textarea
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               rows={3}
               maxLength={500}
-              placeholder="Mô tả ngắn về danh mục mẫu..."
-              className="mt-2 w-full resize-none rounded-2xl
-                border border-[#D6B56D]/35
-                bg-[#F4E7C5]/70 p-4
-                text-sm font-semibold text-[#263B2B] outline-none
-                placeholder:text-[#8B7A4B]/60
-                focus:ring-2 focus:ring-[#C86B3C]/25
-                dark:bg-[#F4E7C5]/10 dark:text-[#F4E7C5]"
+              placeholder={t.admin.shortDescriptionOfTheTemplateCategory}
+              className="mt-2 w-full resize-none rounded-lg border border-line bg-subtle p-4 text-sm font-normal text-ink outline-none placeholder:text-muted focus:ring-2 focus:ring-primary/30"
             />
 
-            <p className="mt-1 text-right text-[10px] font-semibold text-[#7A6F45]/60 dark:text-[#F4E7C5]/40">
+            <p className="mt-1 text-right text-sm font-medium text-muted">
               {description.length}/500
             </p>
           </FieldContainer>
@@ -672,26 +656,21 @@ export default function AdminCategoryModal({
             type="button"
             onClick={() => void handleSubmit()}
             disabled={isSubmitting}
-            className="w-full rounded-[2rem] bg-[#C86B3C] py-5
-              text-xs font-black uppercase tracking-widest text-[#FFF4D8]
-              shadow-[0_18px_45px_rgba(200,107,60,0.22)]
-              transition-all hover:bg-[#9F4D2E] active:scale-95
-              disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-xl bg-primary py-5 text-sm font-medium text-on-primary transition-all hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-60"
           >
             {modalSubmitText}
           </button>
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }
 
 function FieldContainer({ children }: { children: ReactNode }) {
   return (
     <div
-      className="rounded-[2rem] border border-[#D6B56D]/45
-      bg-[#FFF9E8] p-4
-      dark:border-[#F4E7C5]/10 dark:bg-[#263B2B]/80"
+      className="rounded-xl border border-line bg-surface p-4"
     >
       {children}
     </div>
@@ -700,7 +679,7 @@ function FieldContainer({ children }: { children: ReactNode }) {
 
 function FieldLabel({ text, icon }: { text: string; icon?: ReactNode }) {
   return (
-    <label className="ml-2 flex items-center gap-2 text-[10px] font-black uppercase tracking-wider text-[#6F8F72] dark:text-[#D6B56D]">
+    <label className="ml-2 flex items-center gap-2 text-sm font-medium text-muted">
       {icon}
       {text}
     </label>

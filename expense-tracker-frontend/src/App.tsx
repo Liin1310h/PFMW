@@ -7,29 +7,31 @@ import {
 } from "react-router-dom";
 
 import LoginPage from "./pages/auth/LoginPage";
-import RegisterPage from "./pages/auth/RegisterPage";
-import Dashboard from "./pages/user/Dashboard";
-import RecordPage from "./pages/user/RecordPage";
-import History from "./pages/user/History";
-import Analytics from "./pages/user/Analytics";
 import LayoutSkeleton from "./pages/LayoutSkeleton";
-import CategoryManagement from "./pages/user/CategoryManagement";
-import AccountManagement from "./pages/user/AccountManagement";
 import { Toaster } from "react-hot-toast";
-import BudgetPage from "./pages/user/BudgetPage";
-import LoanPage from "./pages/user/LoanPage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
-import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
-import AdminUsersPage from "./pages/admin/AdminUserPage";
-import AdminCategoriesPage from "./pages/admin/AdminCategoriesPage";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { NotificationProvider } from "./context/NotificationContext";
 import AccountLockedModal from "./components/Auth/AccountLockedModal";
 import AccountUnlockedModal from "./components/Auth/AccountUnlockedModal";
-import RecurringTransactionsPage from "./pages/user/RecurringTransactionsPage";
-import ForecastSurveyPage from "./pages/user/ForecastSurveyPage";
 import ForecastSurveyGuard from "./components/Forecast/ForecastSurveyGuard";
+
+// Tải trang khi cần để gói JS ban đầu nhỏ.
+const RegisterPage = lazy(() => import("./pages/auth/RegisterPage"));
+const Dashboard = lazy(() => import("./pages/user/Dashboard"));
+const RecordPage = lazy(() => import("./pages/user/RecordPage"));
+const History = lazy(() => import("./pages/user/History"));
+const Analytics = lazy(() => import("./pages/user/Analytics"));
+const CategoryManagement = lazy(() => import("./pages/user/CategoryManagement"));
+const AccountManagement = lazy(() => import("./pages/user/AccountManagement"));
+const BudgetPage = lazy(() => import("./pages/user/BudgetPage"));
+const LoanPage = lazy(() => import("./pages/user/LoanPage"));
+const AdminDashboardPage = lazy(() => import("./pages/admin/AdminDashboardPage"));
+const AdminUsersPage = lazy(() => import("./pages/admin/AdminUserPage"));
+const AdminCategoriesPage = lazy(() => import("./pages/admin/AdminCategoriesPage"));
+const RecurringTransactionsPage = lazy(() => import("./pages/user/RecurringTransactionsPage"));
+const ForecastSurveyPage = lazy(() => import("./pages/user/ForecastSurveyPage"));
 
 function NotificationScope() {
   return (
@@ -58,59 +60,60 @@ function App() {
         toastOptions={{
           duration: 3000,
           style: {
-            borderRadius: "1rem",
-            background: "#333",
-            color: "#fff",
+            borderRadius: "8px",
+            background: "rgb(var(--ink))",
+            color: "rgb(var(--surface))",
             fontSize: "14px",
-            fontWeight: "bold",
           },
         }}
       />
 
       <AccountLockedModal />
       <AccountUnlockedModal />
-      <Routes>
-        <Route path="/" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/login" element={<LoginPage />}></Route>
-        <Route path="/loading" element={<LayoutSkeleton />}></Route>
-        <Route element={<ProtectedRoute />}>
-          <Route element={<NotificationScope />}>
-            <Route path="/onboarding" element={<ForecastSurveyPage />} />
-            <Route element={<ForecastSurveyGuard />}>
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/addExpense" element={<RecordPage />}></Route>
-              <Route path="/history" element={<History />}></Route>
-              <Route
-                path="/categoryManager"
-                element={<CategoryManagement />}
-              ></Route>
-              <Route
-                path="/accountManager"
-                element={<AccountManagement />}
-              ></Route>
-              <Route path="/budget" element={<BudgetPage />}></Route>
-              <Route path="/loan" element={<LoanPage />}></Route>
-              <Route path="/analytics" element={<Analytics />}></Route>
-              <Route
-                path="/recurring-transactions"
-                element={<RecurringTransactionsPage />}
-              />
+      <Suspense fallback={<LayoutSkeleton />}>
+        <Routes>
+          <Route path="/" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/login" element={<LoginPage />}></Route>
+          <Route path="/loading" element={<LayoutSkeleton />}></Route>
+          <Route element={<ProtectedRoute />}>
+            <Route element={<NotificationScope />}>
+              <Route path="/onboarding" element={<ForecastSurveyPage />} />
+              <Route element={<ForecastSurveyGuard />}>
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/addExpense" element={<RecordPage />}></Route>
+                <Route path="/history" element={<History />}></Route>
+                <Route
+                  path="/categoryManager"
+                  element={<CategoryManagement />}
+                ></Route>
+                <Route
+                  path="/accountManager"
+                  element={<AccountManagement />}
+                ></Route>
+                <Route path="/budget" element={<BudgetPage />}></Route>
+                <Route path="/loan" element={<LoanPage />}></Route>
+                <Route path="/analytics" element={<Analytics />}></Route>
+                <Route
+                  path="/recurring-transactions"
+                  element={<RecurringTransactionsPage />}
+                />
+              </Route>
             </Route>
           </Route>
-        </Route>
 
-        {/* Admin */}
-        <Route element={<AdminRoute />}>
-          <Route element={<NotificationScope />}>
-            <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
-            <Route path="/admin/users" element={<AdminUsersPage />} />
-            <Route path="/admin/categories" element={<AdminCategoriesPage />} />
+          {/* Admin */}
+          <Route element={<AdminRoute />}>
+            <Route element={<NotificationScope />}>
+              <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+              <Route path="/admin/users" element={<AdminUsersPage />} />
+              <Route path="/admin/categories" element={<AdminCategoriesPage />} />
+            </Route>
           </Route>
-        </Route>
 
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

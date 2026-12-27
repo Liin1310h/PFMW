@@ -1,8 +1,10 @@
+import { useTranslation } from "../../hook/useTranslation";
 import { useEffect, useMemo, useState } from "react";
 import { getExchangeRate } from "../../services/currencyService";
 import { ArrowRightLeft, X, CircleDollarSign } from "lucide-react";
 import {
   formatInputByCurrency,
+  formatNumberForInput,
   parseInputToNumber,
 } from "../../utils/currencyFormatter";
 import ModalPortal from "../Base/ModalPortal";
@@ -22,13 +24,14 @@ export default function CurrencyConvertModal({
   onDone,
   onClose,
 }: CurrencyConvertProps) {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [rate, setRate] = useState<number>(0);
   const [inputAmount, setInputAmount] = useState(amount.toString());
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    setInputAmount(formatInputByCurrency(amount.toString(), from));
+    setInputAmount(formatNumberForInput(amount, from));
   }, [amount, from]);
 
   useEffect(() => {
@@ -82,40 +85,30 @@ export default function CurrencyConvertModal({
   };
 
   return (
-    <ModalPortal>
+    <ModalPortal onClose={onClose}>
       <div className="absolute inset-0 z-[1100] flex items-center justify-center p-4">
         <div
-          className="absolute inset-0 bg-[#FFF9E8]/85 dark:bg-[#263B2B]/75 backdrop-blur-md animate-in fade-in duration-300 h-full w-full"
+          className="absolute inset-0 bg-scrim duration-300 h-full w-full"
           onClick={onClose}
         />
 
         <div
-          className="relative w-full max-w-2xl overflow-hidden
-          rounded-[2rem]
-          bg-[#FFF9E8] dark:bg-[#263B2B]
-          border border-[#D6B56D]/50 dark:border-[#F4E7C5]/10
-          shadow-[0_30px_90px_rgba(0,0,0,0.38)] p-4 animate-in zoom-in-95 slide-in-from-bottom-8 duration-200"
+          className="relative w-full max-w-2xl overflow-hidden rounded-xl bg-surface border border-line shadow-overlay p-4 duration-200"
         >
-          <div className="pointer-events-none absolute -top-20 -right-16 h-52 w-52 rounded-full bg-[#D6B56D]/22 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-20 -left-16 h-52 w-52 rounded-full bg-[#C86B3C]/16 blur-3xl" />
-          <div className="pointer-events-none absolute inset-0 opacity-[0.06] bg-[radial-gradient(circle_at_1px_1px,#263B2B_1px,transparent_0)] [background-size:16px_16px]" />
 
           <div className="relative z-10">
             {/* Header */}
             <div className="flex justify-between items-start gap-4 p-2">
               <div className="flex items-center">
-                <h3 className="text-base font-black uppercase text-[#263B2B] dark:text-[#F4E7C5]">
-                  Chuyển đổi tiền tệ
+                <h3 className="text-base font-semibold text-ink">
+                  {t.rate.convertCurrency}
                 </h3>
               </div>
 
               <button
                 type="button"
                 onClick={onClose}
-                className="h-10 w-10 rounded-2xl text-[#263B2B]
-               dark:text-[#F4E7C5]
-               transition-all active:scale-95
-               flex items-center justify-center"
+                className="h-10 w-10 rounded-lg text-ink transition-all flex items-center justify-center"
               >
                 <X size={24} />
               </button>
@@ -123,76 +116,60 @@ export default function CurrencyConvertModal({
 
             {/* Rate */}
             <div
-              className="mb-5 rounded-[2rem]
-              bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10
-              border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-              p-4 text-center"
+              className="mb-5 rounded-xl bg-subtle border border-line p-4 text-center"
             >
-              <div className="mx-auto mb-2 h-10 w-10 rounded-2xl bg-[#D6B56D]/25 text-[#9F7A2F] dark:text-[#D6B56D] flex items-center justify-center">
+              <div className="mx-auto mb-2 h-10 w-10 rounded-lg bg-subtle text-muted flex items-center justify-center">
                 <CircleDollarSign size={20} />
               </div>
 
-              <p className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase tracking-widest">
-                Tỷ giá hiện tại
+              <p className="text-sm font-medium text-muted">
+                {t.rate.currentRate}
               </p>
 
-              <p className="mt-1 text-sm font-black text-[#263B2B] dark:text-[#F4E7C5]">
+              <p className="mt-1 text-sm font-semibold text-ink">
                 {loading
-                  ? "Đang cập nhật..."
+                  ? t.rate.updating
                   : rate
                     ? `1 ${from} = ${(rate ?? 0).toLocaleString("en-US", {
                         maximumFractionDigits: 8,
                       })} ${to}`
-                    : "Không lấy được tỷ giá"}
+                    : t.rate.couldNotGetTheRate}
               </p>
             </div>
 
             {/* Amount boxes */}
             <div className="space-y-4 mb-7">
               <div
-                className="rounded-[2rem]
-                bg-[#FFF9E8] dark:bg-[#263B2B]/80
-                border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-                p-4 shadow-sm"
+                className="rounded-xl bg-surface border border-line p-4"
               >
-                <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase tracking-wider ml-2">
-                  Số tiền muốn chuyển ({from})
+                <label className="text-sm font-medium text-muted ml-2">
+                  {t.rate.amountToConvert}{from})
                 </label>
 
                 <input
                   value={inputAmount}
                   onChange={handleInputChange}
-                  className="w-full bg-transparent p-2
-                  font-black outline-none
-                  text-[#263B2B] dark:text-[#F4E7C5]
-                  text-xl placeholder:text-[#D6B56D]/50"
+                  className="w-full bg-transparent p-2 font-semibold outline-none text-ink text-xl placeholder:text-muted"
                   placeholder="0"
                 />
               </div>
 
               <div className="flex justify-center -my-2 relative z-10">
                 <div
-                  className="bg-[#263B2B] text-[#F4E7C5]
-                  dark:bg-[#F4E7C5] dark:text-[#263B2B]
-                  p-2.5 rounded-full
-                  border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-                  shadow-[0_10px_24px_rgba(38,59,43,0.18)]"
+                  className="bg-primary text-on-primary p-2.5 rounded-full border border-line"
                 >
                   <ArrowRightLeft size={16} />
                 </div>
               </div>
 
               <div
-                className="rounded-[2rem]
-                bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10
-                border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-                p-4 shadow-sm"
+                className="rounded-xl bg-subtle border border-line p-4"
               >
-                <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase tracking-wider ml-2">
-                  Số tiền nhận được ({to})
+                <label className="text-sm font-medium text-muted ml-2">
+                  {t.rate.amountYouReceive}{to})
                 </label>
 
-                <div className="w-full p-2 font-black text-[#6F8F72] text-xl">
+                <div className="w-full p-2 font-semibold text-muted text-xl">
                   {new Intl.NumberFormat("en-US", {
                     maximumFractionDigits: to === "VND" ? 0 : 6,
                     minimumFractionDigits: to === "VND" ? 0 : 2,
@@ -206,30 +183,18 @@ export default function CurrencyConvertModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="py-4 rounded-2xl
-                bg-[#F4E7C5]/75 hover:bg-[#E7C87D]/55
-                dark:bg-[#F4E7C5]/10 dark:hover:bg-[#F4E7C5]/15
-                border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10
-                text-[#7A6F45] dark:text-[#D6B56D]
-                font-black text-[10px] uppercase tracking-widest
-                transition-all active:scale-95"
+                className="py-4 rounded-lg bg-subtle hover:bg-subtle border border-line text-muted font-semibold text-xs transition-all"
               >
-                Hủy bỏ
+                {t.common.cancel}
               </button>
 
               <button
                 type="button"
                 onClick={handleConfirm}
                 disabled={loading || isSubmitting || !rate}
-                className="py-4 rounded-2xl
-                bg-[#6F8F72] hover:bg-[#55745A]
-                disabled:opacity-50 disabled:cursor-not-allowed
-                text-[#FFF4D8]
-                font-black text-[10px] uppercase tracking-widest
-                shadow-[0_16px_36px_rgba(111,143,114,0.24)]
-                active:scale-95 transition-all"
+                className="py-4 rounded-lg bg-primary hover:bg-primary-strong disabled:opacity-50 disabled:cursor-not-allowed text-on-primary font-semibold text-xs transition-all"
               >
-                {isSubmitting ? "ĐANG XỬ LÝ..." : "CHUYỂN NGAY"}
+                {isSubmitting ? t.common.processing : t.rate.convertNow}
               </button>
             </div>
           </div>

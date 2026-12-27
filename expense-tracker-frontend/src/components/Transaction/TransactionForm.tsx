@@ -1,15 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import {
-  Landmark,
-  Tag,
-  MessageSquare,
-  ArrowRight,
-  Banknote,
-  ChevronDown,
-  CalendarDays,
-} from "lucide-react";
+import { CalendarDays, ChevronDown, MessageSquare } from "lucide-react";
 import { RepaymentModal } from "../Loan/RepaymentModal";
-import { DynamicIcon } from "../Base/DynamicIcon";
 
 import { useSettings } from "../../context/SettingsContext";
 import { useLoanCalculator } from "../../hook/useLoanCalculator";
@@ -19,303 +10,35 @@ import type { Category } from "../../types/category";
 import type { Account } from "../../types/account";
 import AddAccountModal from "../../components/Account/AddAccountModal";
 import LoanSection from "../../components/Transaction/LoanSection";
-import SearchableSelect from "../Base/SearchableSelect";
+import AccountSelectField from "./AccountSelectField";
+import AmountCard from "./AmountCard";
+import CategorySelectField from "./CategorySelectField";
+import TransactionImagePicker from "./TransactionImagePicker";
+import TransactionTypeTabs from "./TransactionTypeTabs";
+import { validateTransactionImageFiles } from "./transactionImageValidation";
+import { useLoanFormState } from "./useLoanFormState";
+import VietnameseDateTimeInput from "./VietnameseDateTimeInput";
+import type {
+  TransactionFormProps,
+  TransactionFormSubmitData,
+} from "./transactionFormTypes";
 import ForecastTreatmentSelect from "../Forecast/ForecastTreatmentSelect";
-import {
-  formatInputByCurrency,
-  parseInputToNumber,
-} from "../../utils/currencyFormatter";
+import { formatNumberForInput, parseInputToNumber } from "../../utils/currencyFormatter";
+import { pickDefaultAccount, rememberAccount } from "../../utils/defaultAccount";
 import toast from "react-hot-toast";
 import { getExchangeRate } from "../../services/currencyService";
 import { useTranslation } from "../../hook/useTranslation";
-import { CURRENCIES } from "../../constants/currencies";
 import { uploadImages } from "../../services/mediaService";
 
 import {
   TransactionType,
-  InterestUnit,
-  DurationUnit,
-  ReminderFrequency,
-  LoanCounterPartyType,
-  RepaymentMethod,
-  PrepaymentPolicy,
   ForecastTreatment,
   type TransactionType as TransactionTypeValue,
-  type InterestUnit as InterestUnitValue,
-  type DurationUnit as DurationUnitValue,
-  type ReminderFrequency as ReminderFrequencyValue,
-  type LoanCounterPartyType as LoanCounterPartyTypeValue,
-  type RepaymentMethod as RepaymentMethodValue,
-  type PrepaymentPolicy as PrepaymentPolicyValue,
-  type PaymentAllocationStrategy as PaymentAllocationStrategyValue,
   type ForecastTreatment as ForecastTreatmentValue,
 } from "../../types/enum";
 
 const CATEGORY_TYPE_EXPENSE = 1;
 const CATEGORY_TYPE_INCOME = 2;
-
-interface TransactionImageInitialData {
-  imageUrl: string;
-}
-
-interface LoanInitialData {
-  id?: number;
-
-  counterPartyType?: LoanCounterPartyTypeValue;
-  counterPartyName?: string;
-
-  interestRate?: number;
-  interestUnit?: InterestUnitValue;
-
-  duration?: number;
-  durationUnit?: DurationUnitValue;
-
-  repaymentMethod?: RepaymentMethodValue;
-  prepaymentPolicy?: PrepaymentPolicyValue;
-
-  allocationStrategy?: PaymentAllocationStrategyValue | null;
-
-  lateFeeRate?: number | null;
-  prepaymentFeeRate?: number | null;
-  paymentDayOfMonth?: number | null;
-
-  isInterestAccruedDaily?: boolean;
-
-  isRecurringReminder?: boolean;
-  reminderBeforeDays?: number;
-  reminderFrequency?: ReminderFrequencyValue;
-}
-
-interface TransactionFormInitialData {
-  id?: number;
-
-  amount?: number;
-  currency?: string;
-
-  type?: TransactionTypeValue;
-
-  fromAccountId?: number | null;
-  toAccountId?: number | null;
-
-  categoryId?: number | null;
-  userCategoryId?: number | null;
-
-  transactionDate?: string;
-  transactionFromDate?: string;
-
-  note?: string | null;
-  forecastTreatment?: ForecastTreatmentValue;
-  imageUrls?: string[];
-  transactionImages?: TransactionImageInitialData[];
-
-  loan?: LoanInitialData | null;
-}
-
-interface LoanFormPayload {
-  counterPartyType: LoanCounterPartyTypeValue;
-  counterPartyName: string;
-  interestRate: number;
-  interestUnit: InterestUnitValue;
-  duration: number;
-  durationUnit: DurationUnitValue;
-  repaymentMethod: RepaymentMethodValue;
-  prepaymentPolicy: PrepaymentPolicyValue;
-  allocationStrategy?: PaymentAllocationStrategyValue | null;
-  lateFeeRate?: number | null;
-  prepaymentFeeRate?: number | null;
-  paymentDayOfMonth?: number | null;
-  isInterestAccruedDaily: boolean;
-  isRecurringReminder: boolean;
-  reminderBeforeDays: number;
-  reminderFrequency: ReminderFrequencyValue;
-}
-export interface TransactionFormSubmitData {
-  accountId: number;
-  amount: number;
-  currency: string;
-  type: TransactionTypeValue;
-  note: string;
-  transactionFromDate: string;
-  transactionToDate: string | null;
-  userCategoryId?: number;
-  forecastTreatment: ForecastTreatmentValue;
-  loan?: LoanFormPayload;
-  files?: File[];
-  imageUrls?: string[];
-}
-
-interface TransactionFormProps {
-  categories: Category[];
-  accounts: Account[];
-  onMetaChange?: () => Promise<void>;
-  onSubmit: (data: TransactionFormSubmitData) => Promise<void>;
-  loading: boolean;
-  initialData?: TransactionFormInitialData;
-  isEdit?: boolean;
-}
-
-function VietnameseDateTimeInput({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const parsed = parseLocalDateTime(value);
-
-  const updatePart = (
-    part: "day" | "month" | "year" | "time",
-    nextValue: string,
-  ) => {
-    const next = {
-      ...parsed,
-      [part]: nextValue,
-    };
-
-    const normalized = normalizeDateTimeParts(next);
-
-    onChange(
-      `${normalized.year}-${normalized.month}-${normalized.day}T${normalized.time}`,
-    );
-  };
-
-  const daysInMonth = new Date(
-    Number(parsed.year),
-    Number(parsed.month),
-    0,
-  ).getDate();
-
-  const dayOptions = Array.from({ length: daysInMonth }, (_, index) =>
-    String(index + 1).padStart(2, "0"),
-  );
-
-  const currentYear = new Date().getFullYear();
-
-  const yearOptions = Array.from({ length: 21 }, (_, index) =>
-    String(currentYear - 10 + index),
-  );
-
-  return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-[0.8fr_0.8fr_1fr_1fr]">
-      <select
-        value={parsed.day}
-        onChange={(event) => updatePart("day", event.target.value)}
-        className={dateTimeInputClass}
-        aria-label="Ngày"
-      >
-        {dayOptions.map((day) => (
-          <option key={day} value={day}>
-            Ngày {Number(day)}
-          </option>
-        ))}
-      </select>
-
-      <select
-        value={parsed.month}
-        onChange={(event) => updatePart("month", event.target.value)}
-        className={dateTimeInputClass}
-        aria-label="Tháng"
-      >
-        {Array.from({ length: 12 }, (_, index) => {
-          const month = String(index + 1).padStart(2, "0");
-
-          return (
-            <option key={month} value={month}>
-              Tháng {index + 1}
-            </option>
-          );
-        })}
-      </select>
-
-      <select
-        value={parsed.year}
-        onChange={(event) => updatePart("year", event.target.value)}
-        className={dateTimeInputClass}
-        aria-label="Năm"
-      >
-        {yearOptions.map((year) => (
-          <option key={year} value={year}>
-            {year}
-          </option>
-        ))}
-      </select>
-
-      <input
-        type="time"
-        value={parsed.time}
-        onChange={(event) => updatePart("time", event.target.value)}
-        className={dateTimeInputClass}
-        aria-label="Giờ"
-      />
-    </div>
-  );
-}
-
-function parseLocalDateTime(value: string) {
-  const now = new Date();
-
-  const fallback = {
-    year: String(now.getFullYear()),
-    month: String(now.getMonth() + 1).padStart(2, "0"),
-    day: String(now.getDate()).padStart(2, "0"),
-    time: `${String(now.getHours()).padStart(2, "0")}:${String(
-      now.getMinutes(),
-    ).padStart(2, "0")}`,
-  };
-
-  if (!value || !value.includes("T")) {
-    return fallback;
-  }
-
-  const [datePart, timePart] = value.split("T");
-  const [year, month, day] = datePart.split("-");
-
-  if (!year || !month || !day) {
-    return fallback;
-  }
-
-  return {
-    year,
-    month,
-    day,
-    time: timePart?.slice(0, 5) || fallback.time,
-  };
-}
-
-function normalizeDateTimeParts(parts: {
-  year: string;
-  month: string;
-  day: string;
-  time: string;
-}) {
-  const year = Number(parts.year);
-  const month = Number(parts.month);
-  const maxDay = new Date(year, month, 0).getDate();
-  const day = Math.min(Number(parts.day), maxDay);
-
-  return {
-    year: String(year),
-    month: String(month).padStart(2, "0"),
-    day: String(day).padStart(2, "0"),
-    time: parts.time || "00:00",
-  };
-}
-
-const dateTimeInputClass = `
-  w-full rounded-2xl
-  border border-[#D6B56D]/45
-  bg-[#FFF9E8]
-  p-4
-  text-sm font-bold
-  text-[#263B2B]
-  outline-none
-  shadow-sm
-  transition-all
-  focus:ring-2 focus:ring-[#C86B3C]/35
-  dark:border-[#F4E7C5]/10
-  dark:bg-[#263B2B]/80
-  dark:text-[#F4E7C5]
-`;
 
 export default function TransactionForm({
   categories,
@@ -329,12 +52,10 @@ export default function TransactionForm({
   const { t } = useTranslation();
   const { currency } = useSettings();
 
-  const transactionTypes = [
-    TransactionType.Expense,
-    TransactionType.Income,
-    TransactionType.Lend,
-    TransactionType.Borrow,
-  ];
+  // Ghi mới thì chọn sẵn tài khoản dùng lần trước; sửa thì lấy từ initialData.
+  const [defaultAccount] = useState(() =>
+    isEdit || !Array.isArray(accounts) ? undefined : pickDefaultAccount(accounts),
+  );
 
   const originalTransactionType = initialData?.type ?? TransactionType.Expense;
 
@@ -343,67 +64,46 @@ export default function TransactionForm({
     TransactionType.Expense,
   );
   const [amount, setAmount] = useState("");
-  const [person, setPerson] = useState("");
   const [existingImages, setExistingImages] = useState<string[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [newPreviews, setNewPreviews] = useState<string[]>([]);
   const newPreviewsRef = useRef<string[]>([]);
   const [note, setNote] = useState("");
-  const [selectedCurrency, setSelectedCurrency] = useState(currency);
+  const [selectedCurrency, setSelectedCurrency] = useState(
+    defaultAccount?.currency ?? currency,
+  );
   const [rate, setRate] = useState(1);
   const [rateLoading, setRateLoading] = useState(false);
   const [forecastTreatment, setForecastTreatment] =
     useState<ForecastTreatmentValue>(ForecastTreatment.Normal);
 
-  // ! LOAN & INTEREST
-  const [interestRate, setInterestRate] = useState("");
-  const [interestUnit, setInterestUnit] = useState<InterestUnitValue>(
-    InterestUnit.PercentPerYear,
-  );
-  const [loanDuration, setLoanDuration] = useState("");
-  const [durationUnit, setDurationUnit] = useState<DurationUnitValue>(
-    DurationUnit.Month,
-  );
+  // ! LOAN
+  const loanForm = useLoanFormState();
+  const { load: loadLoan, sectionProps: loan } = loanForm;
   const [showSchedule, setShowSchedule] = useState(false);
-  const [isRecurringReminder, setIsRecurringReminder] = useState(false);
-  const [reminderBeforeDays, setReminderBeforeDays] = useState("");
-  const [reminderFrequency, setReminderFrequency] =
-    useState<ReminderFrequencyValue>(ReminderFrequency.Monthly);
-  const [counterPartyType, setCounterPartyType] =
-    useState<LoanCounterPartyTypeValue>(LoanCounterPartyType.Personal);
 
-  const [repaymentMethod, setRepaymentMethod] = useState<RepaymentMethodValue>(
-    RepaymentMethod.NoInterest,
-  );
-
-  const [prepaymentPolicy, setPrepaymentPolicy] =
-    useState<PrepaymentPolicyValue>(PrepaymentPolicy.NotAllowed);
-
-  const [allocationStrategy, setAllocationStrategy] =
-    useState<PaymentAllocationStrategyValue | null>(null);
-
-  const [lateFeeRate, setLateFeeRate] = useState("");
-  const [prepaymentFeeRate, setPrepaymentFeeRate] = useState("");
-  const [paymentDayOfMonth, setPaymentDayOfMonth] = useState("");
-
-  const [isInterestAccruedDaily, setIsInterestAccruedDaily] = useState(false);
   // ! CATEGORY STATE
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(
     null,
   );
   const [searchTerm, setSearchTerm] = useState("");
-  const [isFocused, setIsFocused] = useState(false);
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [showAddCategory, setShowAddCategory] = useState(false);
 
   // ! ACCOUNT STATE
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(
-    null,
+    defaultAccount?.id ?? null,
   );
   const [searchAccTerm, setSearchAccTerm] = useState("");
-  const [isAccFocused, setIsAccFocused] = useState(false);
-  const [isAccDropdownOpen, setIsAccDropdownOpen] = useState(false);
   const [showAddAccount, setShowAddAccount] = useState(false);
+
+  // Sửa giao dịch có sẵn ảnh hoặc cách tính riêng thì mở sẵn để thấy.
+  const [showDetails, setShowDetails] = useState(
+    () =>
+      Boolean(initialData?.imageUrls?.length) ||
+      Boolean(initialData?.transactionImages?.length) ||
+      (initialData?.forecastTreatment ?? ForecastTreatment.Normal) !==
+        ForecastTreatment.Normal,
+  );
 
   const isDebt =
     type === TransactionType.Lend || type === TransactionType.Borrow;
@@ -504,73 +204,20 @@ export default function TransactionForm({
 
   const schedule = useLoanCalculator(
     parseInputToNumber(amount, selectedCurrency),
-    interestRate !== "" ? Number(interestRate) : 0,
-    interestUnit,
-    loanDuration !== "" ? Number(loanDuration) : 0,
-    durationUnit,
-    repaymentMethod,
+    Number(loan.interestRate || 0),
+    loan.interestUnit,
+    Number(loan.loanDuration || 0),
+    loan.durationUnit,
+    loan.repaymentMethod,
     {
       startDate: transactionFromDate,
       paymentDayOfMonth:
-        paymentDayOfMonth !== "" ? Number(paymentDayOfMonth) : null,
-      isInterestAccruedDaily,
+        loan.paymentDayOfMonth !== ""
+          ? Number(loan.paymentDayOfMonth)
+          : null,
+      isInterestAccruedDaily: loan.isInterestAccruedDaily,
     },
   );
-
-  //TODO Kiểm soát file ảnh
-  const MAX_TRANSACTION_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
-  const MAX_TRANSACTION_IMAGE_COUNT = 5;
-
-  const ALLOWED_TRANSACTION_IMAGE_TYPES = [
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-  ];
-
-  const ALLOWED_TRANSACTION_IMAGE_EXTENSIONS = [
-    ".jpg",
-    ".jpeg",
-    ".png",
-    ".webp",
-  ];
-
-  const validateTransactionImageFile = (file: File): string | null => {
-    const fileType = file.type.toLowerCase();
-    const fileName = file.name.toLowerCase();
-
-    const isValidExtension = ALLOWED_TRANSACTION_IMAGE_EXTENSIONS.some((ext) =>
-      fileName.endsWith(ext),
-    );
-
-    const isValidMimeType =
-      !fileType || ALLOWED_TRANSACTION_IMAGE_TYPES.includes(fileType);
-
-    if (!isValidExtension || !isValidMimeType) {
-      return `Ảnh "${file.name}" không đúng định dạng. Chỉ hỗ trợ JPG, JPEG, PNG hoặc WEBP.`;
-    }
-
-    if (file.size > MAX_TRANSACTION_IMAGE_SIZE) {
-      return `Ảnh "${file.name}" vượt quá dung lượng 5MB.`;
-    }
-
-    return null;
-  };
-
-  const validateTransactionImageFiles = (
-    files: File[],
-    existingImageCount = 0,
-  ): string | null => {
-    if (files.length + existingImageCount > MAX_TRANSACTION_IMAGE_COUNT) {
-      return `Chỉ được đính kèm tối đa ${MAX_TRANSACTION_IMAGE_COUNT} ảnh cho một giao dịch.`;
-    }
-
-    for (const file of files) {
-      const error = validateTransactionImageFile(file);
-      if (error) return error;
-    }
-
-    return null;
-  };
 
   // TODO Lấy tỷ giá khi Currency hoặc Account thay đổi
   useEffect(() => {
@@ -630,7 +277,10 @@ export default function TransactionForm({
 
       setAmount(
         initialData.amount !== undefined && initialData.amount !== null
-          ? initialData.amount.toString()
+          ? formatNumberForInput(
+              initialData.amount,
+              initialData.currency || "VND",
+            )
           : "",
       );
 
@@ -671,72 +321,7 @@ export default function TransactionForm({
       }
 
       if (initialData.loan) {
-        const loan = initialData.loan;
-
-        setPerson(loan.counterPartyName || "");
-
-        setCounterPartyType(
-          loan.counterPartyType ?? LoanCounterPartyType.Personal,
-        );
-
-        setInterestRate(
-          loan.interestRate !== undefined && loan.interestRate !== null
-            ? loan.interestRate.toString()
-            : "",
-        );
-
-        setInterestUnit(loan.interestUnit ?? InterestUnit.PercentPerMonth);
-
-        setLoanDuration(
-          loan.duration !== undefined && loan.duration !== null
-            ? loan.duration.toString()
-            : "",
-        );
-
-        setDurationUnit(loan.durationUnit ?? DurationUnit.Month);
-
-        setRepaymentMethod(loan.repaymentMethod ?? RepaymentMethod.NoInterest);
-
-        setPrepaymentPolicy(
-          loan.prepaymentPolicy ?? PrepaymentPolicy.NotAllowed,
-        );
-
-        setAllocationStrategy(loan.allocationStrategy ?? null);
-
-        setLateFeeRate(
-          loan.lateFeeRate !== undefined && loan.lateFeeRate !== null
-            ? loan.lateFeeRate.toString()
-            : "",
-        );
-
-        setPrepaymentFeeRate(
-          loan.prepaymentFeeRate !== undefined &&
-            loan.prepaymentFeeRate !== null
-            ? loan.prepaymentFeeRate.toString()
-            : "",
-        );
-
-        setPaymentDayOfMonth(
-          loan.paymentDayOfMonth !== undefined &&
-            loan.paymentDayOfMonth !== null
-            ? loan.paymentDayOfMonth.toString()
-            : "",
-        );
-
-        setIsInterestAccruedDaily(loan.isInterestAccruedDaily ?? false);
-
-        setIsRecurringReminder(loan.isRecurringReminder ?? false);
-
-        setReminderBeforeDays(
-          loan.reminderBeforeDays !== undefined &&
-            loan.reminderBeforeDays !== null
-            ? loan.reminderBeforeDays.toString()
-            : "",
-        );
-
-        setReminderFrequency(
-          loan.reminderFrequency ?? ReminderFrequency.Monthly,
-        );
+        loadLoan(initialData.loan);
       }
 
       setNote(initialData.note ?? "");
@@ -752,37 +337,18 @@ export default function TransactionForm({
     safeAccounts.length,
     categories.length,
     currency,
+    loadLoan,
   ]);
 
   //TODO Hàm resetForm
   const resetForm = () => {
     setAmount("");
-    setPerson("");
     setNote("");
     setForecastTreatment(ForecastTreatment.Normal);
 
-    setInterestRate("");
-    setInterestUnit(InterestUnit.PercentPerYear);
+    loanForm.reset();
 
-    setLoanDuration("");
-    setDurationUnit(DurationUnit.Month);
-
-    setCounterPartyType(LoanCounterPartyType.Personal);
-
-    setRepaymentMethod(RepaymentMethod.NoInterest);
-    setPrepaymentPolicy(PrepaymentPolicy.NotAllowed);
-    setAllocationStrategy(null);
-
-    setLateFeeRate("");
-    setPrepaymentFeeRate("");
-    setPaymentDayOfMonth("");
-    setIsInterestAccruedDaily(false);
-
-    setIsRecurringReminder(false);
-    setReminderBeforeDays("");
-    setReminderFrequency(ReminderFrequency.Monthly);
-
-    setSelectedAccountId(null);
+    // Giữ nguyên tài khoản để ghi tiếp khoản sau.
     setSelectedCategoryId(null);
 
     setSearchTerm("");
@@ -813,81 +379,20 @@ export default function TransactionForm({
       return false;
     }
     if (isDebt) {
-      if (!person.trim()) {
-        toast.error("Vui lòng nhập tên đối tượng vay/cho vay");
-        return false;
-      }
+      const loanError = loanForm.validate();
 
-      if (!loanDuration || Number(loanDuration) <= 0) {
-        toast.error("Vui lòng nhập kỳ hạn hợp lệ");
-        return false;
-      }
-
-      if (
-        durationUnit === DurationUnit.Day &&
-        repaymentMethod !== RepaymentMethod.NoInterest &&
-        repaymentMethod !== RepaymentMethod.SinglePayment
-      ) {
-        toast.error(
-          "Kỳ hạn theo ngày chỉ hỗ trợ khoản vay không lãi hoặc trả một lần cuối kỳ",
-        );
-        return false;
-      }
-
-      if (
-        repaymentMethod !== RepaymentMethod.NoInterest &&
-        Number(interestRate || 0) < 0
-      ) {
-        toast.error("Lãi suất không hợp lệ");
-        return false;
-      }
-
-      if (
-        repaymentMethod !== RepaymentMethod.NoInterest &&
-        interestRate === ""
-      ) {
-        toast.error("Vui lòng nhập lãi suất");
-        return false;
-      }
-
-      if (
-        paymentDayOfMonth !== "" &&
-        (Number(paymentDayOfMonth) < 1 || Number(paymentDayOfMonth) > 31)
-      ) {
-        toast.error("Ngày trả nợ trong tháng phải từ 1 đến 31");
-        return false;
-      }
-
-      if (lateFeeRate !== "" && Number(lateFeeRate) < 0) {
-        toast.error("Phí/phạt trả chậm không hợp lệ");
-        return false;
-      }
-
-      if (prepaymentFeeRate !== "" && Number(prepaymentFeeRate) < 0) {
-        toast.error("Phí trả trước hạn không hợp lệ");
-        return false;
-      }
-
-      if (reminderBeforeDays !== "" && Number(reminderBeforeDays) < 0) {
-        toast.error("Số ngày nhắc trước không hợp lệ");
+      if (loanError) {
+        toast.error(loanError);
         return false;
       }
     }
     const from = new Date(transactionFromDate);
     if (Number.isNaN(from.getTime())) {
-      toast.error("Ngày bắt đầu không hợp lệ.");
+      toast.error(t.common.theStartDateIsNotValid);
       return false;
     }
 
     return true;
-  };
-
-  const handleRepaymentMethodChange = (value: RepaymentMethodValue) => {
-    setRepaymentMethod(value);
-
-    if (value === RepaymentMethod.NoInterest) {
-      setInterestRate("0");
-    }
   };
 
   // TODO Handle chọn file và preview
@@ -961,8 +466,6 @@ export default function TransactionForm({
      */
     setSelectedCategoryId(null);
     setSearchTerm("");
-    setIsFocused(false);
-    setIsDropdownOpen(false);
 
     setType(nextType);
 
@@ -974,7 +477,7 @@ export default function TransactionForm({
       return;
     }
 
-    setPerson("");
+    loanForm.setPerson("");
   };
 
   //TODO Hàm thêm category thành công
@@ -1037,7 +540,7 @@ export default function TransactionForm({
           });
         } catch (err) {
           console.error(err);
-          toast.error("Upload ảnh thất bại");
+          toast.error(t.transaction.couldNotUploadThePhotos);
           return;
         }
       }
@@ -1065,35 +568,7 @@ export default function TransactionForm({
         imageUrls: finalImageUrls,
 
         loan: isDebt
-          ? {
-              counterPartyType,
-              counterPartyName: person.trim(),
-
-              interestRate:
-                repaymentMethod === RepaymentMethod.NoInterest
-                  ? 0
-                  : Number(interestRate || 0),
-              interestUnit,
-
-              duration: Number(loanDuration || 0),
-              durationUnit,
-
-              repaymentMethod,
-              prepaymentPolicy,
-              allocationStrategy,
-              lateFeeRate: lateFeeRate !== "" ? Number(lateFeeRate) : null,
-              prepaymentFeeRate:
-                prepaymentFeeRate !== "" ? Number(prepaymentFeeRate) : null,
-              paymentDayOfMonth:
-                paymentDayOfMonth !== "" ? Number(paymentDayOfMonth) : null,
-
-              isInterestAccruedDaily,
-
-              isRecurringReminder,
-              reminderBeforeDays:
-                reminderBeforeDays !== "" ? Number(reminderBeforeDays) : 0,
-              reminderFrequency,
-            }
+          ? loanForm.toPayload()
           : undefined,
       };
 
@@ -1103,6 +578,7 @@ export default function TransactionForm({
       setFiles([]);
       setNewPreviews([]);
       if (!isEdit) {
+        rememberAccount(payload.accountId);
         resetForm();
         setExistingImages([]);
       }
@@ -1112,385 +588,68 @@ export default function TransactionForm({
   };
   return (
     <>
-      <div className="max-w-4xl mx-auto mb-4 rounded-2xl animate-in fade-in duration-500">
-        {/* Transaction Type Tabs */}
-        <div className="flex p-1.5 mb-4 rounded-[1.5rem] bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10 border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10">
-          {transactionTypes.map((id) => {
-            const isActive = type === id;
+      <div className="mb-4">
+        <TransactionTypeTabs
+          type={type}
+          isEdit={isEdit}
+          onChange={handleTransactionTypeChange}
+        />
 
-            const activeClass =
-              id === TransactionType.Expense
-                ? "bg-[#C86B3C] text-[#FFF4D8] shadow-[0_10px_24px_rgba(200,107,60,0.28)]"
-                : id === TransactionType.Income
-                  ? "bg-[#6F8F72] text-[#FFF4D8] shadow-[0_10px_24px_rgba(111,143,114,0.28)]"
-                  : "bg-[#263B2B] text-[#F4E7C5] shadow-[0_10px_24px_rgba(38,59,43,0.24)] dark:bg-[#F4E7C5] dark:text-[#263B2B]";
+        <AmountCard
+          amount={amount}
+          setAmount={setAmount}
+          selectedCurrency={selectedCurrency}
+          setSelectedCurrency={setSelectedCurrency}
+          accountCurrency={selectedAccount?.currency}
+          rate={rate}
+          rateLoading={rateLoading}
+        />
 
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => handleTransactionTypeChange(id)}
-                disabled={Boolean(isEdit)}
-                title={
-                  isEdit
-                    ? "Không thể thay đổi loại giao dịch khi chỉnh sửa."
-                    : undefined
-                }
-                className={`flex-1 py-2.5 rounded-2xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 ${
-                  isEdit ? "cursor-not-allowed" : "active:scale-95"
-                } ${
-                  isActive
-                    ? activeClass
-                    : isEdit
-                      ? "text-[#6F8F72]/35 dark:text-[#F4E7C5]/25"
-                      : "text-[#6F8F72] hover:bg-[#E7C87D]/35 hover:text-[#C86B3C] dark:text-[#F4E7C5]/70 dark:hover:bg-[#F4E7C5]/10"
-                }`}
-              >
-                {id === TransactionType.Expense
-                  ? t.common.expense
-                  : id === TransactionType.Income
-                    ? t.common.income
-                    : id === TransactionType.Lend
-                      ? t.common.lend
-                      : t.common.borrow}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Amount Card */}
-        <div className="group relative overflow-hidden rounded-[2rem] bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70 border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10 shadow-[0_18px_45px_rgba(38,59,43,0.08)] p-2 mb-5">
-          <div
-            className={`absolute top-0 left-0 w-1.5 h-full ${
-              type === TransactionType.Expense
-                ? "bg-[#C86B3C]"
-                : type === TransactionType.Income
-                  ? "bg-[#6F8F72]"
-                  : "bg-[#263B2B] dark:bg-[#D6B56D]"
-            }`}
-          />
-
-          <div className="pointer-events-none absolute -top-12 -right-12 h-36 w-36 rounded-full bg-[#D6B56D]/18 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-16 -left-12 h-40 w-40 rounded-full bg-[#C86B3C]/10 blur-3xl" />
-
-          <div className="relative z-10 flex items-center justify-center py-3 gap-3">
-            <input
-              type="text"
-              value={amount}
-              onChange={(e) => {
-                const formatted = formatInputByCurrency(
-                  e.target.value,
-                  selectedCurrency,
-                );
-                setAmount(formatted);
-              }}
-              placeholder="0"
-              inputMode="decimal"
-              className="w-full max-w-[500px] text-4xl sm:text-5xl font-black text-center bg-transparent outline-none
-            text-[#263B2B] dark:text-[#F4E7C5]
-            placeholder:text-[#D6B56D]/55 dark:placeholder:text-[#F4E7C5]/25
-            transition-all"
-              autoFocus
-            />
-
-            <div className="relative group/curr shrink-0">
-              <select
-                value={selectedCurrency}
-                onChange={(e) => {
-                  const newCurr = e.target.value;
-                  const rawValue = parseInputToNumber(amount, selectedCurrency);
-
-                  setSelectedCurrency(newCurr);
-
-                  setAmount(
-                    formatInputByCurrency(rawValue.toString(), newCurr),
-                  );
-                }}
-                className="appearance-none pl-3 pr-8 py-2.5 rounded-2xl
-              bg-[#F4E7C5]/80 dark:bg-[#F4E7C5]/10
-              text-[#9F4D2E] dark:text-[#D6B56D]
-              font-black text-sm
-              hover:bg-[#E7C87D]/45
-              transition-all cursor-pointer outline-none
-              border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10"
-              >
-                {CURRENCIES.map((curr) => (
-                  <option
-                    key={curr.code}
-                    value={curr.code}
-                    className="bg-[#FFF9E8] text-[#263B2B]"
-                  >
-                    {curr.code} ({curr.symbol})
-                  </option>
-                ))}
-              </select>
-
-              <ChevronDown
-                size={14}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#C86B3C] pointer-events-none group-hover/curr:translate-y-[-40%] transition-transform"
-              />
-            </div>
-          </div>
-
-          {!rateLoading &&
-            selectedAccount &&
-            selectedCurrency !== selectedAccount.currency &&
-            parseInputToNumber(amount, selectedCurrency) > 0 && (
-              <div className="relative z-10 text-[11px] text-[#6F8F72] dark:text-[#D6B56D] mt-2 text-center animate-in fade-in font-semibold">
-                {t.rate.equivalent}{" "}
-                <span className="font-black text-[#C86B3C]">
-                  {new Intl.NumberFormat().format(
-                    parseInputToNumber(amount, selectedCurrency) * rate,
-                  )}{" "}
-                  {selectedAccount.currency}
-                </span>{" "}
-                ({t.rate.rate} 1 {selectedCurrency} = {rate})
-              </div>
-            )}
-
-          {rateLoading && (
-            <div className="relative z-10 text-[10px] text-center mt-2 text-[#6F8F72] dark:text-[#D6B56D] font-bold">
-              {t.rate.rating}
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* Account + Category / Person */}
           <div
             className={`grid grid-cols-1 gap-4 ${isDebt ? "" : "md:grid-cols-2"}`}
           >
-            <div className="space-y-2">
-              <label className="text-[10px] font-black uppercase flex items-center gap-2 ml-2 text-[#6F8F72] dark:text-[#D6B56D] tracking-wider">
-                <Landmark size={12} />
-                {t.common.accounts}
-              </label>
-
-              <SearchableSelect
-                items={safeAccounts}
-                value={selectedAccount || null}
-                placeholder={t.common.select}
-                onChange={(acc) => {
-                  setSelectedAccountId(acc.id);
-                  setSelectedCurrency(acc.currency);
-                  setAmount("");
-                }}
-                getLabel={(acc) => acc.name}
-                getKey={(acc) => acc.id}
-                searchValue={searchAccTerm}
-                setSearchValue={setSearchAccTerm}
-                isFocused={isAccFocused}
-                setIsFocused={setIsAccFocused}
-                isOpen={isAccDropdownOpen}
-                setIsOpen={setIsAccDropdownOpen}
-                onAdd={() => setShowAddAccount(true)}
-                renderIcon={(acc) =>
-                  acc?.type === "Bank" ? (
-                    acc.logo ? (
-                      <img
-                        src={acc.logo}
-                        alt={acc.name}
-                        className="w-5 h-auto object-contain"
-                      />
-                    ) : (
-                      <Landmark size={20} className="text-[#5F8A8B]" />
-                    )
-                  ) : (
-                    <Banknote size={20} className="text-[#6F8F72]" />
-                  )
-                }
-                renderItem={(acc, selected) => (
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                        acc.type === "Bank"
-                          ? "bg-[#5F8A8B]/12"
-                          : "bg-[#6F8F72]/15"
-                      }`}
-                    >
-                      {acc.type === "Bank" ? (
-                        acc.logo ? (
-                          <img
-                            src={acc.logo}
-                            alt={acc.name}
-                            className="w-5 h-auto object-contain"
-                          />
-                        ) : (
-                          <Landmark size={16} className="text-[#5F8A8B]" />
-                        )
-                      ) : (
-                        <Banknote size={16} className="text-[#6F8F72]" />
-                      )}
-                    </div>
-
-                    <div className="flex flex-col items-start">
-                      <span className="text-sm font-black">{acc.name}</span>
-
-                      <span className="text-[9px] font-bold">
-                        {acc.balance?.toLocaleString()} {acc.currency}
-                      </span>
-                    </div>
-
-                    {selected && (
-                      <div className="ml-auto w-2 h-2 bg-[#C86B3C] rounded-full" />
-                    )}
-                  </div>
-                )}
-              />
-            </div>
+            <AccountSelectField
+              accounts={safeAccounts}
+              value={selectedAccount}
+              onChange={(account) => {
+                setSelectedAccountId(account.id);
+                // Đã nhập tiền thì giữ cả số lẫn đơn vị; form tự quy đổi sang
+                // tiền tệ của tài khoản. Đổi đơn vị ở đây sẽ làm sai số tiền.
+                if (!amount) setSelectedCurrency(account.currency);
+              }}
+              searchValue={searchAccTerm}
+              setSearchValue={setSearchAccTerm}
+              onAdd={() => setShowAddAccount(true)}
+            />
 
             {!isDebt && (
-              <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase flex items-center gap-2 ml-2 tracking-wider text-[#6F8F72] dark:text-[#D6B56D]">
-                  <Tag size={12} />
-                  {t.common.categories}
-                </label>
-
-                <SearchableSelect
-                  items={filteredCategories}
-                  value={selectedCategory || null}
-                  placeholder={t.common.select}
-                  onChange={(category) => {
-                    setSelectedCategoryId(category.id);
-                  }}
-                  getLabel={(category) => category.name}
-                  getKey={(category) => category.id}
-                  getParentKey={(category) => category.parentCategoryId}
-                  searchValue={searchTerm}
-                  setSearchValue={setSearchTerm}
-                  isFocused={isFocused}
-                  setIsFocused={setIsFocused}
-                  isOpen={isDropdownOpen}
-                  setIsOpen={setIsDropdownOpen}
-                  onAdd={() => setShowAddCategory(true)}
-                  renderIcon={(category) =>
-                    category ? (
-                      <DynamicIcon
-                        name={category.icon}
-                        size={20}
-                        color={category.color}
-                      />
-                    ) : (
-                      <Tag size={20} className="text-[#6F8F72]" />
-                    )
-                  }
-                  renderItem={(category, selected) => (
-                    <div className="flex items-center gap-3">
-                      <div
-                        className="flex h-8 w-8 items-center justify-center rounded-xl"
-                        style={{
-                          backgroundColor: `${category.color}20`,
-                        }}
-                      >
-                        <DynamicIcon
-                          name={category.icon}
-                          size={16}
-                          color={category.color}
-                        />
-                      </div>
-
-                      <div className="flex min-w-0 flex-col">
-                        <span className="truncate text-sm font-black">
-                          {category.name}
-                        </span>
-
-                        {category.isArchived && (
-                          <span className="text-[9px] font-bold uppercase text-[#8B7A4B]">
-                            Đã lưu trữ
-                          </span>
-                        )}
-                      </div>
-
-                      {selected && (
-                        <div className="ml-auto h-2 w-2 rounded-full bg-[#C86B3C]" />
-                      )}
-                    </div>
-                  )}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Images */}
-          <div className="space-y-3">
-            <div className="space-y-2">
-              <label className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] flex items-center gap-2 ml-2 tracking-wider">
-                Ảnh đính kèm
-              </label>
-
-              <label
-                className="w-full
-              bg-[#FFF9E8] dark:bg-[#263B2B]/80
-              border border-dashed border-[#D6B56D]/70 dark:border-[#F4E7C5]/15
-              p-5 rounded-[1.5rem] text-sm font-bold outline-none
-              focus-within:ring-2 focus-within:ring-[#C86B3C]/30
-              shadow-sm cursor-pointer
-              flex flex-col items-center justify-center gap-2
-              hover:bg-[#F4E7C5]/70 dark:hover:bg-[#F4E7C5]/10
-              transition-all"
-              >
-                <span className="text-[#C86B3C] text-xs font-black uppercase tracking-wider">
-                  Chọn ảnh hoặc kéo thả
-                </span>
-                <input
-                  type="file"
-                  multiple
-                  accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-                  onChange={handleSelectFiles}
-                  className="hidden"
-                />
-              </label>
-            </div>
-
-            {(existingImages.length > 0 || newPreviews.length > 0) && (
-              <div className="grid grid-cols-3 gap-3">
-                {existingImages.map((src, index) => (
-                  <div
-                    key={`old-${index}`}
-                    className="relative group overflow-hidden rounded-2xl border border-[#D6B56D]/40 shadow-sm"
-                  >
-                    <img src={src} className="w-full h-24 object-cover" />
-
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveExisting(index)}
-                      className="absolute top-2 right-2 bg-[#263B2B]/75 text-[#FFF4D8] px-2 py-1 rounded-xl text-xs font-black
-                    opacity-90 hover:bg-[#C86B3C] transition-all"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-
-                {newPreviews.map((src, index) => (
-                  <div
-                    key={`new-${index}`}
-                    className="relative group overflow-hidden rounded-2xl border border-[#D6B56D]/40 shadow-sm"
-                  >
-                    <img src={src} className="w-full h-24 object-cover" />
-
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveNew(index)}
-                      className="absolute top-2 right-2 bg-[#263B2B]/75 text-[#FFF4D8] px-2 py-1 rounded-xl text-xs font-black
-                    opacity-90 hover:bg-[#C86B3C] transition-all"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-              </div>
+              // key: đổi loại giao dịch thì đóng dropdown đang mở.
+              <CategorySelectField
+                key={type}
+                categories={filteredCategories}
+                value={selectedCategory}
+                onChange={(category) => setSelectedCategoryId(category.id)}
+                searchValue={searchTerm}
+                setSearchValue={setSearchTerm}
+                onAdd={() => setShowAddCategory(true)}
+              />
             )}
           </div>
 
           {/* From Date */}
           <div className="space-y-2">
-            <label className="text-[10px] font-black uppercase text-[#6F8F72] dark:text-[#D6B56D] flex items-center gap-2 ml-2 tracking-wider">
+            <label
+              htmlFor="transaction-date"
+              className="text-sm font-medium text-muted flex items-center gap-2 ml-2"
+            >
               <CalendarDays size={12} />
-              {t.filter.fromDate}
+              {t.common.date}
             </label>
 
             <VietnameseDateTimeInput
+              id="transaction-date"
               value={transactionFromDate}
               onChange={setTransactionFromDate}
             />
@@ -1498,94 +657,90 @@ export default function TransactionForm({
 
           {isDebt && (
             <LoanSection
-              person={person}
-              setPerson={setPerson}
-              counterPartyType={counterPartyType}
-              setCounterPartyType={setCounterPartyType}
-              interestRate={interestRate}
-              setInterestRate={setInterestRate}
-              interestUnit={interestUnit}
-              setInterestUnit={setInterestUnit}
-              loanDuration={loanDuration}
-              setLoanDuration={setLoanDuration}
-              durationUnit={durationUnit}
-              setDurationUnit={setDurationUnit}
-              repaymentMethod={repaymentMethod}
-              setRepaymentMethod={handleRepaymentMethodChange}
-              prepaymentPolicy={prepaymentPolicy}
-              setPrepaymentPolicy={setPrepaymentPolicy}
-              allocationStrategy={allocationStrategy}
-              setAllocationStrategy={setAllocationStrategy}
-              lateFeeRate={lateFeeRate}
-              setLateFeeRate={setLateFeeRate}
-              prepaymentFeeRate={prepaymentFeeRate}
-              setPrepaymentFeeRate={setPrepaymentFeeRate}
-              paymentDayOfMonth={paymentDayOfMonth}
-              setPaymentDayOfMonth={setPaymentDayOfMonth}
-              isInterestAccruedDaily={isInterestAccruedDaily}
-              setIsInterestAccruedDaily={setIsInterestAccruedDaily}
-              isRecurringReminder={isRecurringReminder}
-              setIsRecurringReminder={setIsRecurringReminder}
-              reminderBeforeDays={reminderBeforeDays}
-              setReminderBeforeDays={setReminderBeforeDays}
-              reminderFrequency={reminderFrequency}
-              setReminderFrequency={setReminderFrequency}
+              {...loan}
               schedule={schedule}
               currency={selectedCurrency}
               onOpenSchedule={() => setShowSchedule(true)}
             />
           )}
 
-          {type === TransactionType.Expense && (
-            <ForecastTreatmentSelect
-              value={forecastTreatment}
-              onChange={setForecastTreatment}
-              disabled={loading}
-            />
-          )}
-
           {/* Note */}
           <div className="space-y-2">
-            <label className="text-[10px] font-black text-[#6F8F72] dark:text-[#D6B56D] uppercase flex items-center gap-2 ml-2 tracking-wider">
-              <MessageSquare size={12} className="text-[#C86B3C]" />
+            <label
+              htmlFor="transaction-note"
+              className="text-sm font-medium text-muted flex items-center gap-2 ml-2"
+            >
+              <MessageSquare size={12} className="text-primary" />
               {t.common.note}
             </label>
 
             <textarea
-              rows={2}
+              id="transaction-note"
+              rows={1}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={t.common.detail}
-              className="w-full
-            bg-[#FFF9E8] dark:bg-[#263B2B]/80
-            text-[#263B2B] dark:text-[#F4E7C5]
-            border border-[#D6B56D]/45 dark:border-[#F4E7C5]/10
-            p-4 rounded-2xl text-sm font-bold outline-none
-            focus:ring-2 focus:ring-[#C86B3C]/35
-            placeholder:text-[#8B7A4B]/60
-            shadow-sm resize-none transition-all"
+              className="block w-full bg-surface text-ink border border-line p-4 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-primary/30 placeholder:text-muted resize-none transition-all"
             />
           </div>
 
-          {/* Save Button */}
+          <div className="!mt-0">
+            <button
+              type="button"
+              aria-expanded={showDetails}
+              onClick={() => setShowDetails((current) => !current)}
+              className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-2 text-left text-sm hover:bg-subtle"
+            >
+              <span className="min-w-0 truncate">
+                <span className="font-medium text-primary">
+                  {t.transaction.moreDetails}
+                </span>
+                {!showDetails && (
+                  <span className="ml-2 text-muted">
+                    {type === TransactionType.Expense
+                      ? t.transaction.moreDetailsHint
+                      : t.transaction.moreDetailsLoan}
+                  </span>
+                )}
+              </span>
+              <ChevronDown
+                size={16}
+                className={`shrink-0 text-muted transition-transform ${
+                  showDetails ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {showDetails && (
+              <div className="mt-3 space-y-5">
+                <TransactionImagePicker
+                  existingImages={existingImages}
+                  newPreviews={newPreviews}
+                  onSelect={handleSelectFiles}
+                  onRemoveExisting={handleRemoveExisting}
+                  onRemoveNew={handleRemoveNew}
+                />
+
+                {type === TransactionType.Expense && (
+                  <ForecastTreatmentSelect
+                    value={forecastTreatment}
+                    onChange={setForecastTreatment}
+                    disabled={loading}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Nút lưu ghim ở đáy để luôn bấm được trên điện thoại */}
+          <div
+            className={`sticky bottom-0 z-10 py-2 ${isEdit ? "bg-surface" : "bg-paper"}`}
+          >
           <button
             type="button"
             onClick={handleSave}
             disabled={loading}
-            className={`w-full py-4 rounded-[2.5rem] mt-1
-          shadow-[0_18px_45px_rgba(38,59,43,0.18)]
-          transition-all active:scale-[0.97]
-          font-black text-[#FFF4D8] text-xs uppercase tracking-widest
-          ${
-            loading ? "opacity-70 cursor-not-allowed" : "hover:-translate-y-0.5"
-          }
-          ${
-            isDebt
-              ? "bg-[#263B2B] hover:bg-[#1F2E24] dark:bg-[#F4E7C5] dark:text-[#263B2B]"
-              : type === TransactionType.Income
-                ? "bg-[#6F8F72] hover:bg-[#55745A]"
-                : "bg-[#C86B3C] hover:bg-[#9F4D2E]"
-          }`}
+            className="btn-primary min-h-12 w-full text-base"
           >
             <span className="flex items-center justify-center gap-2">
               {loading ? (
@@ -1593,11 +748,11 @@ export default function TransactionForm({
               ) : (
                 <>
                   {isEdit ? t.transaction.update : t.transaction.save}
-                  <ArrowRight size={20} />
                 </>
               )}
             </span>
           </button>
+          </div>
         </div>
       </div>
 
@@ -1617,7 +772,7 @@ export default function TransactionForm({
           await createCategory(payload);
         }}
         onAddChildren={async () => {
-          throw new Error("Không thể tạo danh mục con từ modal giao dịch.");
+          throw new Error(t.transaction.youCannotCreateASubcategoryFrom);
         }}
       />
 

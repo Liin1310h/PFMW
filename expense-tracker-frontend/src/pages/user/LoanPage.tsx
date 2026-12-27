@@ -1,12 +1,16 @@
+import { fillText, getT } from "../../utils/i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Layout from "../Layout";
 import { useTranslation } from "../../hook/useTranslation";
 import { useSettings } from "../../context/SettingsContext";
 import { formatMoney } from "../../utils/formatMoney";
 import { DynamicIcon } from "../../components/Base/DynamicIcon";
-import { Edit2, HandCoins, Trash2 } from "lucide-react";
+import { Edit2, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import LayoutSkeleton from "../LayoutSkeleton";
+import IconButton from "../../components/Base/IconButton";
+import SegmentedControl from "../../components/Base/SegmentedControl";
+import SummaryStrip from "../../components/Base/SummaryStrip";
 import SearchInput from "../../components/Base/SearchInput";
 import RepayModal from "../../components/Loan/RepayModal";
 import LoanDetailModal from "../../components/Loan/LoanDetailModal";
@@ -60,7 +64,7 @@ export default function LoanPage() {
       setLoans(res || []);
     } catch (error: unknown) {
       console.error(error);
-      toast.error(getErrorMessage(error, "Lỗi tải khoản vay"));
+      toast.error(getErrorMessage(error, getT().loan.couldNotLoadTheLoans));
     } finally {
       setLoading(false);
     }
@@ -103,7 +107,6 @@ export default function LoanPage() {
   const summary = useMemo(() => {
     let totalLend = 0;
     let totalBorrow = 0;
-    let totalRemaining = 0;
 
     loans.forEach((loan) => {
       if (isCompletedLoan(loan)) return;
@@ -115,11 +118,9 @@ export default function LoanPage() {
       } else {
         totalBorrow += remaining;
       }
-
-      totalRemaining += remaining;
     });
 
-    return { totalLend, totalBorrow, totalRemaining };
+    return { totalLend, totalBorrow };
   }, [loans]);
 
   const handleEditClick = (loan: LoanResponse) => {
@@ -165,9 +166,9 @@ export default function LoanPage() {
   return (
     <Layout>
       <div className="relative h-full w-full overflow-y-auto overflow-x-hidden pb-2 pr-1 scroll-smooth">
-        <div className="mx-auto max-w-8xl px-2 sm:px-4 space-y-5">
-          <div className="flex flex-row justify-between items-center gap-4">
-            <div className="w-full lg:max-w-md">
+        <div className="mx-auto max-w-5xl space-y-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="w-full sm:max-w-sm">
               <SearchInput
                 value={searchTerm}
                 onChange={setSearchTerm}
@@ -175,224 +176,98 @@ export default function LoanPage() {
               />
             </div>
 
-            <div
-              className="flex bg-[#F4E7C5]/70 dark:bg-[#F4E7C5]/10
-              p-1 rounded-[1.2rem] w-fit
-              border border-[#D6B56D]/35 dark:border-[#F4E7C5]/10"
-            >
-              {[
-                { key: "all", label: t.common.all },
-                { key: "active", label: t.loan.active },
-                { key: "completed", label: t.loan.completed },
-              ].map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setViewMode(item.key as ViewMode)}
-                  className={`px-4 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all ${
-                    viewMode === item.key
-                      ? "bg-[#263B2B] dark:bg-[#F4E7C5] text-[#F4E7C5] dark:text-[#263B2B] shadow-sm"
-                      : "text-[#6F8F72] dark:text-[#D6B56D] hover:text-[#C86B3C] dark:hover:text-[#F4E7C5]"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              label={t.loan.statusFilter}
+              value={viewMode}
+              options={[
+                { value: "all", label: t.common.all },
+                { value: "active", label: t.loan.active },
+                { value: "completed", label: t.loan.completed },
+              ]}
+              onChange={setViewMode}
+            />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div
-              className="relative overflow-hidden bg-[#6F8F72] text-[#FFF4D8]
-              p-5 rounded-[2rem]
-              shadow-[0_18px_45px_rgba(111,143,114,0.22)]"
-            >
-              <div className="pointer-events-none absolute -top-12 -right-12 h-36 w-36 rounded-full bg-[#D6B56D]/20 blur-3xl" />
+          <SummaryStrip
+            items={[
+              {
+                label: t.loan.owedToYou,
+                value: formatMoney(summary.totalLend, currency),
+              },
+              {
+                label: t.loan.youOwe,
+                value: formatMoney(summary.totalBorrow, currency),
+              },
+            ]}
+          />
 
-              <p className="relative z-10 text-[10px] font-black uppercase tracking-[0.18em] text-[#FFF4D8]/75">
-                {t.common.lend}
-              </p>
+          <div className="panel overflow-hidden">
+            <div>
+              <ul className="divide-y divide-line">
+                {filteredLoans.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 transition-colors hover:bg-subtle"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleOpenDetail(item)}
+                      className="flex min-w-0 flex-1 basis-60 items-center gap-3 text-left"
+                    >
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                        <DynamicIcon
+                          name={item.isLending ? "HandHeart" : "HandCoins"}
+                          size={18}
+                        />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">
+                          {item.counterPartyName || t.common.notFound}
+                        </span>
+                        <span className="block text-sm text-muted">
+                          {item.isLending ? t.common.lend : t.common.borrow}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="block font-semibold">
+                          {formatMoney(getRemainingPrincipal(item), item.currency)}
+                        </span>
+                        <span className="block text-sm text-muted">
+                          {t.loan.remainingBalance}
+                        </span>
+                      </span>
+                    </button>
 
-              <h2 className="relative z-10 mt-2 text-xl font-black">
-                {formatMoney(summary.totalLend, currency)}
-              </h2>
-            </div>
-
-            <div
-              className="relative overflow-hidden bg-[#C86B3C] text-[#FFF4D8]
-              p-5 rounded-[2rem]
-              shadow-[0_18px_45px_rgba(200,107,60,0.22)]"
-            >
-              <div className="pointer-events-none absolute -top-12 -right-12 h-36 w-36 rounded-full bg-[#D6B56D]/20 blur-3xl" />
-
-              <p className="relative z-10 text-[10px] font-black uppercase tracking-[0.18em] text-[#FFF4D8]/75">
-                {t.common.borrow}
-              </p>
-
-              <h2 className="relative z-10 mt-2 text-xl font-black">
-                {formatMoney(summary.totalBorrow, currency)}
-              </h2>
-            </div>
-
-            <div
-              className="relative overflow-hidden bg-[#263B2B] text-[#F4E7C5]
-              p-5 rounded-[2rem]
-              shadow-[0_18px_45px_rgba(38,59,43,0.22)]
-              dark:bg-[#F4E7C5] dark:text-[#263B2B]"
-            >
-              <div className="pointer-events-none absolute -top-12 -right-12 h-36 w-36 rounded-full bg-[#D6B56D]/20 blur-3xl" />
-
-              <p className="relative z-10 text-[10px] font-black uppercase tracking-[0.18em] text-[#D6B56D] dark:text-[#9F4D2E]">
-                {t.loan.remainingBalance}
-              </p>
-
-              <h2 className="relative z-10 mt-2 text-xl font-black">
-                {formatMoney(summary.totalRemaining, currency)}
-              </h2>
-            </div>
-          </div>
-
-          <div
-            className="relative overflow-hidden
-            bg-[#FFF9E8]/90 dark:bg-[#263B2B]/70
-            rounded-[2rem]
-            border border-[#D6B56D]/40 dark:border-[#F4E7C5]/10
-            shadow-[0_18px_45px_rgba(38,59,43,0.08)]"
-          >
-            <div className="pointer-events-none absolute -top-20 right-10 h-48 w-48 rounded-full bg-[#D6B56D]/16 blur-3xl" />
-
-            <div className="relative z-10 overflow-auto max-h-[500px] custom-scrollbar">
-              <table className="w-full table-fixed text-left">
-                <thead className="sticky top-0 bg-[#F4E7C5] dark:bg-[#1F2E24] z-10">
-                  <tr className="text-[10px] uppercase text-[#6F8F72] dark:text-[#D6B56D] font-black tracking-wider">
-                    <th className="p-4 w-[40%]">
-                      {t.common.lend + "/" + t.common.borrow}
-                    </th>
-
-                    <th className="p-4 w-[20%] hidden md:table-cell">
-                      {t.common.lendWho.replace("Cho ", "")}
-                    </th>
-
-                    <th className="p-4 w-[20%]">{t.loan.remainingBalance}</th>
-
-                    <th className="p-4 w-[20%] text-right">
-                      {t.common.actions}
-                    </th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {filteredLoans.map((item) => {
-                    const completed = isCompletedLoan(item);
-                    const remainingPrincipal = getRemainingPrincipal(item);
-
-                    return (
-                      <tr
-                        key={item.id}
-                        onClick={() => handleOpenDetail(item)}
-                        className="border-t border-[#D6B56D]/30 dark:border-[#F4E7C5]/10
-                        hover:bg-[#F4E7C5]/60 dark:hover:bg-[#F4E7C5]/10
-                        cursor-pointer transition-all"
-                      >
-                        <td className="p-3">
-                          <div className="flex gap-3 items-center">
-                            <div
-                              className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
-                                item.isLending
-                                  ? "bg-[#6F8F72]/15 text-[#6F8F72]"
-                                  : "bg-[#C86B3C]/15 text-[#C86B3C]"
-                              }`}
-                            >
-                              <DynamicIcon
-                                name={
-                                  item.isLending ? "HandHeart" : "HandCoins"
-                                }
-                                size={18}
-                              />
-                            </div>
-
-                            <div className="min-w-0">
-                              <p className="font-black text-[#263B2B] dark:text-[#F4E7C5] text-sm truncate">
-                                {item.counterPartyName || t.common.notFound}
-                              </p>
-
-                              <p className="text-[10px] text-[#6F8F72] dark:text-[#D6B56D] font-bold uppercase tracking-wider">
-                                {item.isLending
-                                  ? t.common.lend
-                                  : t.common.borrow}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="p-3 hidden text-[#7A6F45] dark:text-[#F4E7C5]/65 md:table-cell text-sm font-semibold">
-                          {item.counterPartyName}
-                        </td>
-
-                        <td
-                          className={`p-3 text-sm font-black ${
-                            item.isLending ? "text-[#6F8F72]" : "text-[#C86B3C]"
-                          }`}
+                    <span className="ml-auto flex items-center">
+                      {!isCompletedLoan(item) && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenRepay(item)}
+                          className="min-h-11 rounded-lg px-3 text-sm font-medium text-primary transition-colors hover:bg-primary-soft md:min-h-9"
                         >
-                          {formatMoney(remainingPrincipal, item.currency)}
-                        </td>
-
-                        <td className="p-3 text-right">
-                          <div className="flex justify-end gap-2">
-                            {!completed && (
-                              <button
-                                type="button"
-                                title={t.loan.repay}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleOpenRepay(item);
-                                }}
-                                className="flex items-center justify-center p-2 rounded-xl
-                                text-[#6F8F72]
-                                hover:bg-[#6F8F72]/15
-                                active:scale-95 transition-all"
-                              >
-                                <HandCoins size={16} />
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              title={t.common.edit}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleEditClick(item);
-                              }}
-                              className="p-2 rounded-xl text-[#5F8A8B]
-                              hover:bg-[#5F8A8B]/15
-                              active:scale-95 transition-all"
-                            >
-                              <Edit2 size={16} />
-                            </button>
-
-                            <button
-                              type="button"
-                              title={t.common.delete}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleOpenDeleteConfirm(item);
-                              }}
-                              className="p-2 rounded-xl text-[#C86B3C]
-                              hover:bg-[#C86B3C]/15
-                              active:scale-95 transition-all"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          {item.isLending ? t.loan.collect : t.loan.repay}
+                        </button>
+                      )}
+                      <IconButton
+                        label={t.common.edit}
+                        onClick={() => handleEditClick(item)}
+                      >
+                        <Edit2 />
+                      </IconButton>
+                      <IconButton
+                        label={t.common.delete}
+                        danger
+                        onClick={() => handleOpenDeleteConfirm(item)}
+                      >
+                        <Trash2 />
+                      </IconButton>
+                    </span>
+                  </li>
+                ))}
+              </ul>
 
               {filteredLoans.length === 0 && (
-                <div className="p-10 text-center text-[#7A6F45] dark:text-[#F4E7C5]/60 font-bold">
+                <div className="p-10 text-center text-muted font-medium">
                   {t.common.noData}
                 </div>
               )}
@@ -441,12 +316,10 @@ export default function LoanPage() {
           setDeleteLoanItem(null);
         }}
         onConfirm={handleConfirmDelete}
-        title="Xóa khoản vay"
-        description={`Bạn có chắc muốn xóa khoản vay ${
-          deleteLoanItem?.counterPartyName || ""
-        } không?`}
-        confirmText="Xóa ngay"
-        cancelText="Hủy"
+        title={t.loan.deleteLoan}
+        description={fillText(t.loan.deleteTheLoan, deleteLoanItem?.counterPartyName || "")}
+        confirmText={t.loan.deleteNow}
+        cancelText={t.common.cancel2}
         variant="danger"
       />
     </Layout>
