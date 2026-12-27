@@ -4,10 +4,15 @@ from fastapi import (
     status,
 )
 
+from app.schemas.balance_forecast import (
+    BalanceForecastRequest,
+    BalanceForecastResponse,
+)
 from app.schemas.forecast import (
     ForecastRequest,
     ForecastResponse,
 )
+from app.services.balance_forecast import forecast_balance
 from app.services.forecast_service import (
     ForecastBusyError,
     forecast_service,
@@ -43,3 +48,17 @@ def forecast_7_days(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(error),
         ) from error
+
+
+@router.post(
+    "/balance-forecast",
+    response_model=BalanceForecastResponse,
+    response_model_by_alias=True,
+)
+def balance_forecast(
+    request: BalanceForecastRequest,
+) -> BalanceForecastResponse:
+    """Dự báo số dư theo khoảng cho 1–90 ngày tới."""
+    return forecast_balance(
+        request,
+    )
