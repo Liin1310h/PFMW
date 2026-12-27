@@ -31,6 +31,14 @@ public sealed class MlForecastClient : IMlForecastClient
             request,
             cancellationToken);
 
+    public Task<MlBalanceScenarioResponseDto> BalanceScenarioAsync(
+        MlBalanceScenarioRequestDto request,
+        CancellationToken cancellationToken = default)
+        => PostAsync<MlBalanceScenarioRequestDto, MlBalanceScenarioResponseDto>(
+            "api/ai/balance-scenario",
+            request,
+            cancellationToken);
+
     private async Task<TResponse> PostAsync<TRequest, TResponse>(
         string path,
         TRequest request,

@@ -7,12 +7,17 @@ from fastapi import (
 from app.schemas.balance_forecast import (
     BalanceForecastRequest,
     BalanceForecastResponse,
+    BalanceScenarioRequest,
+    BalanceScenarioResponse,
 )
 from app.schemas.forecast import (
     ForecastRequest,
     ForecastResponse,
 )
-from app.services.balance_forecast import forecast_balance
+from app.services.balance_forecast import (
+    forecast_balance,
+    forecast_balance_scenario,
+)
 from app.services.forecast_service import (
     ForecastBusyError,
     forecast_service,
@@ -60,5 +65,19 @@ def balance_forecast(
 ) -> BalanceForecastResponse:
     """Dự báo số dư theo khoảng cho 1–90 ngày tới."""
     return forecast_balance(
+        request,
+    )
+
+
+@router.post(
+    "/balance-scenario",
+    response_model=BalanceScenarioResponse,
+    response_model_by_alias=True,
+)
+def balance_scenario(
+    request: BalanceScenarioRequest,
+) -> BalanceScenarioResponse:
+    """So số dư khi có và khi không có một khoản dự định."""
+    return forecast_balance_scenario(
         request,
     )

@@ -61,6 +61,14 @@ Mỗi ô có sai số khoảng ±3 điểm phần trăm. Hồ sơ: `steady` chi 
 
 Dashboard có thẻ "Số dư 30 ngày tới": khoảng 80%, mức giữa, số dư thấp nhất trong kỳ và khả năng có lúc âm tiền.
 
+## Thử tình huống
+
+`POST /api/ai/balance-scenario` nhận request như trên, thêm `scenarioFlows` (các khoản sẽ phát sinh nếu người dùng quyết định, ví dụ tiền trả trước và các kỳ trả góp, số âm). Kết quả có `baseline` (không có các khoản đó) và `withScenario` (có), mỗi phần gồm từng ngày, ngày mục tiêu, số dư thấp nhất và xác suất có lúc âm tiền.
+
+Hai phần dùng chung các đường mô phỏng, nên chênh lệch giữa chúng chỉ đến từ các khoản thử thêm, không lẫn sai số ngẫu nhiên. Phần `baseline` trùng với dự báo số dư thường cho cùng dữ liệu.
+
+API .NET có `POST /api/forecast/balance/scenario`: nhận giá, tiền trả trước, số tháng, lãi suất năm (dư nợ giảm dần) và phí chuyển đổi (% số tiền vay, trả vào ngày mua), tính lịch trả bằng `InstallmentPlanCalculator`, rồi gửi các kỳ nằm trong khoảng dự báo (mặc định 90 ngày). Các kỳ sau khoảng đó được đếm trong `paymentsAfterHorizon` để giao diện ghi chú.
+
 ## Chưa làm
 
 - Thu nhập không đều (làm thêm, được cho tiền) không được tính, nên dự báo thiên về thận trọng.

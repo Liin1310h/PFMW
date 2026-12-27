@@ -72,6 +72,32 @@ public sealed class ForecastController : ControllerBase
     }
 
     /// <summary>
+    /// Thử tình huống: so số dư khi có và khi không có một món định mua,
+    /// trả thẳng hoặc trả góp.
+    /// </summary>
+    [HttpPost("balance/scenario")]
+    public async Task<ActionResult<PurchaseScenarioDto>> GetPurchaseScenario(
+        [FromBody] PurchaseScenarioRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result =
+                await _forecastAnalysisService.GetPurchaseScenarioAsync(
+                    GetCurrentUserId(),
+                    request,
+                    cancellationToken);
+
+            return Ok(result);
+        }
+        catch (ArgumentException error)
+            when (error.ParamName is "request" or "query")
+        {
+            return BadRequest(new { Message = error.Message });
+        }
+    }
+
+    /// <summary>
     /// Lấy tập dữ liệu lịch sử được sử dụng cho dự báo.
     /// Chủ yếu phục vụ kiểm tra và phát triển.
     /// </summary>
