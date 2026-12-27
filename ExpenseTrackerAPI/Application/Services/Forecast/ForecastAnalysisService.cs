@@ -1,3 +1,4 @@
+using ExpenseTrackerAPI.Application.Common;
 using ExpenseTrackerAPI.Application.DTOs.Forecast;
 using ExpenseTrackerAPI.Application.DTOs.Forecast.ML;
 using ExpenseTrackerAPI.Application.Interfaces;
@@ -11,7 +12,7 @@ using Microsoft.Extensions.Options;
 
 namespace ExpenseTrackerAPI.Application.Services;
 
-public sealed class ForecastAnalysisService : IForecastAnalysisService
+public sealed partial class ForecastAnalysisService : IForecastAnalysisService
 {
     private readonly AppDbContext _context;
     private readonly IForecastDataService _forecastDataService;
@@ -20,7 +21,6 @@ public sealed class ForecastAnalysisService : IForecastAnalysisService
     private readonly IPlannedExpenseProvider _plannedExpenseProvider;
     private readonly ICurrencyService _currencyService;
     private readonly ForecastCategoryShareOptions _categoryShareOptions;
-
 
     public ForecastAnalysisService(
         AppDbContext context,
@@ -86,19 +86,37 @@ public sealed class ForecastAnalysisService : IForecastAnalysisService
         var forecastStart = mlResponse.Forecasts.Min(x => x.Date);
         var forecastEnd = mlResponse.Forecasts.Max(x => x.Date);
 
+        var hasAccounts = await _context.Accounts.AnyAsync(
+            x => x.UserId == userId && !x.IsArchived,
+            cancellationToken);
+
         var currentBalance = await GetCurrentBalanceAsync(
             userId,
             currency,
             rateCache,
             cancellationToken);
 
-        var plannedExpenses =
+        var recurringExpenses =
             await _plannedExpenseProvider.GetKnownPlannedExpensesAsync(
                 userId,
                 forecastStart,
                 forecastEnd,
                 currency,
                 cancellationToken);
+
+        var loanRepayments = await LoanPlannedExpenses.GetAsync(
+            _context,
+            _currencyService,
+            userId,
+            forecastStart,
+            forecastEnd,
+            currency,
+            cancellationToken);
+
+        // Kỳ trả nợ làm giảm số dư nhưng không thuộc ngân sách danh mục nào.
+        var plannedExpenses = recurringExpenses
+            .Concat(loanRepayments)
+            .ToList();
 
         var categoryContext = await BuildCategoryContextAsync(
             userId,
@@ -107,7 +125,7 @@ public sealed class ForecastAnalysisService : IForecastAnalysisService
             forecastEnd,
             query.CategoryLookbackDays,
             mlResponse,
-            plannedExpenses,
+            recurringExpenses,
             timeZone,
             rateCache,
             cancellationToken);
@@ -171,16 +189,16 @@ public sealed class ForecastAnalysisService : IForecastAnalysisService
             - mlResponse.TotalUpperAmount
             - knownPlannedTotal;
 
-        var centralShortage = Math.Max(
-            0m,
-            safetyBuffer - projectedBalance);
+        // Chưa có tài khoản thì không biết số dư, không thể kết luận là thiếu tiền.
+        var centralShortage = hasAccounts
+            ? Math.Max(0m, safetyBuffer - projectedBalance)
+            : 0m;
 
-        var worstCaseShortage = Math.Max(
-            0m,
-            safetyBuffer - projectedWorstCaseBalance);
+        var worstCaseShortage = hasAccounts
+            ? Math.Max(0m, safetyBuffer - projectedWorstCaseBalance)
+            : 0m;
 
-        var totalBudgetAmount = categoryContext.Categories.Sum(
-            x => x.BudgetAmount);
+        var totalBudgetAmount = categoryContext.TotalBudgetAmount;
 
         var centralBudgetOverrun = categoryContext.Categories.Sum(
             x => x.ProjectedOverBudgetAmount);
@@ -213,15 +231,18 @@ public sealed class ForecastAnalysisService : IForecastAnalysisService
             Currency = currency,
             GeneratedAt = DateTime.UtcNow,
             RiskLevel = riskLevel,
-            RiskSummary = BuildRiskSummary(
-                riskLevel,
-                centralShortage,
-                worstCaseShortage,
-                centralBudgetOverrun,
-                upperBudgetOverrun),
+            RiskSummary = !hasAccounts && riskLevel == ForecastRiskLevel.Safe
+                ? "Thêm tài khoản để so mức chi này với số dư của bạn."
+                : BuildRiskSummary(
+                    riskLevel,
+                    centralShortage,
+                    worstCaseShortage,
+                    centralBudgetOverrun,
+                    upperBudgetOverrun),
             Model = MapModelSummary(mlResponse, currency),
             Balance = new ForecastBalanceRiskDto
             {
+                HasAccounts = hasAccounts,
                 CurrentBalance = RoundMoney(
                     currency,
                     currentBalance),
@@ -261,6 +282,8 @@ public sealed class ForecastAnalysisService : IForecastAnalysisService
                 .Select(x => new KnownPlannedExpenseDto
                 {
                     RecurringTransactionId = x.RecurringTransactionId,
+                    LoanId = x.LoanId,
+                    LoanPeriod = x.LoanPeriod,
                     Name = x.Name,
                     Date = x.Date,
                     Amount = RoundMoney(currency, x.Amount),
@@ -290,478 +313,6 @@ public sealed class ForecastAnalysisService : IForecastAnalysisService
                 currency,
                 recommendationResult.UncoveredReductionAmount)
         };
-    }
-
-    private async Task<CategoryContextResult> BuildCategoryContextAsync(
-        int userId,
-        string currency,
-        DateOnly forecastStart,
-        DateOnly forecastEnd,
-        int lookbackDays,
-        MlForecastResponseDto mlResponse,
-        IReadOnlyList<KnownPlannedExpenseDto> plannedExpenses,
-        TimeZoneInfo timeZone,
-        IDictionary<(string From, string To), decimal> rateCache,
-        CancellationToken cancellationToken)
-    {
-        var periodStarts = GetPeriodStarts(
-            forecastStart,
-            forecastEnd);
-
-        var earliestPeriodStart = periodStarts.Min();
-        var latestPeriodEndExclusive =
-            periodStarts.Max().AddMonths(1);
-
-        var recentFrom = forecastStart.AddDays(-lookbackDays);
-        var historicalFrom = recentFrom.AddDays(
-            -_categoryShareOptions.HistoricalLookbackDays);
-
-        var historicalFromUtc = LocalDateStartToUtc(
-            historicalFrom,
-            timeZone);
-
-        var recentFromUtc = LocalDateStartToUtc(
-            recentFrom,
-            timeZone);
-
-        var forecastStartUtc = LocalDateStartToUtc(
-            forecastStart,
-            timeZone);
-
-        var budgetRangeStartUtc = LocalDateStartToUtc(
-            earliestPeriodStart,
-            timeZone);
-
-        var budgetRangeEndUtc = LocalDateStartToUtc(
-            latestPeriodEndExclusive,
-            timeZone);
-
-       var categoryHistoryRows = await _context.Transactions
-            .AsNoTracking()
-            .Where(x =>
-                x.UserId == userId &&
-                x.Type == TransactionType.Expense &&
-                x.TransactionDate >= historicalFromUtc &&
-                x.TransactionDate < forecastStartUtc &&
-                x.LoanId == null &&
-                x.UserCategoryId != null &&
-                x.UserCategory != null &&
-                x.UserCategory.SpendingPriority !=
-                    SpendingPriority.Mandatory &&
-                x.ForecastTreatment == ForecastTreatment.Normal)
-            .Select(x => new MoneyTransactionRow
-            {
-                TransactionDate = x.TransactionDate,
-                Amount = x.Amount,
-                Currency = x.Currency,
-                ConvertedAmount = x.ConvertedAmount,
-                ConvertedCurrency = x.ConvertedCurrency,
-                CategoryId = x.UserCategoryId!.Value
-            })
-            .ToListAsync(cancellationToken);
-
-        var actualBudgetRows = await _context.Transactions
-            .AsNoTracking()
-            .Where(x =>
-                x.UserId == userId &&
-                x.Type == TransactionType.Expense &&
-                x.TransactionDate >= budgetRangeStartUtc &&
-                x.TransactionDate < forecastStartUtc &&
-                x.TransactionDate < budgetRangeEndUtc &&
-                x.LoanId == null &&
-                x.UserCategoryId != null)
-            .Select(x => new MoneyTransactionRow
-            {
-                TransactionDate = x.TransactionDate,
-                Amount = x.Amount,
-                Currency = x.Currency,
-                ConvertedAmount = x.ConvertedAmount,
-                ConvertedCurrency = x.ConvertedCurrency,
-                CategoryId = x.UserCategoryId!.Value
-            })
-            .ToListAsync(cancellationToken);
-
-        var budgetRows = await _context.Budgets
-            .AsNoTracking()
-            .Where(x =>
-                periodStarts.Contains(x.PeriodStart) &&
-                _context.UserCategories.Any(category =>
-                    category.Id == x.UserCategoryId &&
-                    category.UserId == userId))
-            .Select(x => new BudgetRow
-            {
-                CategoryId = x.UserCategoryId,
-                PeriodStart = x.PeriodStart,
-                Amount = x.Amount,
-                Currency = x.Currency
-            })
-            .ToListAsync(cancellationToken);
-
-        var candidateCategoryIds = categoryHistoryRows
-            .Select(x => x.CategoryId)
-            .Concat(actualBudgetRows.Select(x => x.CategoryId))
-            .Concat(budgetRows.Select(x => x.CategoryId))
-            .Concat(plannedExpenses.Select(x => x.CategoryId))
-            .Distinct()
-            .ToArray();
-
-        if (candidateCategoryIds.Length == 0)
-        {
-            return new CategoryContextResult
-            {
-                Categories = []
-            };
-        }
-
-        var categories = await _context.UserCategories
-            .AsNoTracking()
-            .Where(x =>
-                x.UserId == userId &&
-                candidateCategoryIds.Contains(x.Id))
-            .Select(x => new CategoryRow
-            {
-                Id = x.Id,
-                Name = x.Name,
-                SpendingPriority = x.SpendingPriority
-            })
-            .ToDictionaryAsync(
-                x => x.Id,
-                cancellationToken);
-
-        var recentByCategory = new Dictionary<int, decimal>();
-        var historicalByCategory = new Dictionary<int, decimal>();
-        var recentActiveDatesByCategory =
-            new Dictionary<int, HashSet<DateOnly>>();
-
-        foreach (var row in categoryHistoryRows)
-        {
-            var converted = await ConvertTransactionAmountAsync(
-                row,
-                currency,
-                rateCache);
-
-            if (row.TransactionDate >= recentFromUtc)
-            {
-                recentByCategory[row.CategoryId] =
-                    recentByCategory.GetValueOrDefault(row.CategoryId)
-                    + converted;
-
-                var localDateTime = TimeZoneInfo.ConvertTimeFromUtc(
-                    EnsureUtc(row.TransactionDate),
-                    timeZone);
-
-                var localDate = DateOnly.FromDateTime(localDateTime);
-
-                if (!recentActiveDatesByCategory.TryGetValue(
-                        row.CategoryId,
-                        out var activeDates))
-                {
-                    activeDates = [];
-                    recentActiveDatesByCategory[row.CategoryId] =
-                        activeDates;
-                }
-
-                activeDates.Add(localDate);
-            }
-            else
-            {
-                historicalByCategory[row.CategoryId] =
-                    historicalByCategory.GetValueOrDefault(row.CategoryId)
-                    + converted;
-            }
-        }
-
-        var recentActiveDaysByCategory =
-            recentActiveDatesByCategory.ToDictionary(
-                x => x.Key,
-                x => x.Value.Count);
-
-        var eligibleCategoryIds = candidateCategoryIds
-            .Where(id =>
-                categories.TryGetValue(id, out var category) &&
-                category.SpendingPriority != SpendingPriority.Mandatory)
-            .ToArray();
-
-        var shares = CategoryShareSmoothingCalculator.Calculate(
-            eligibleCategoryIds,
-            recentByCategory,
-            historicalByCategory,
-            recentActiveDaysByCategory,
-            _categoryShareOptions.SmoothingDays);
-
-
-        var actualByCategoryPeriod =
-            new Dictionary<(int CategoryId, DateOnly PeriodStart), decimal>();
-
-        foreach (var row in actualBudgetRows)
-        {
-            var converted = await ConvertTransactionAmountAsync(
-                row,
-                currency,
-                rateCache);
-
-            var local = TimeZoneInfo.ConvertTimeFromUtc(
-                EnsureUtc(row.TransactionDate),
-                timeZone);
-
-            var periodStart = new DateOnly(
-                local.Year,
-                local.Month,
-                1);
-
-            var key = (row.CategoryId, periodStart);
-
-            actualByCategoryPeriod[key] =
-                actualByCategoryPeriod.GetValueOrDefault(key)
-                + converted;
-        }
-
-        var convertedBudgets =
-            new Dictionary<(int CategoryId, DateOnly PeriodStart), decimal>();
-
-        foreach (var budget in budgetRows)
-        {
-            var converted = await ConvertSimpleAmountAsync(
-                budget.Amount,
-                budget.Currency,
-                currency,
-                rateCache);
-
-            convertedBudgets[
-                (budget.CategoryId, budget.PeriodStart)] = converted;
-        }
-
-        var variableByPeriod = mlResponse.Forecasts
-            .GroupBy(x => new DateOnly(
-                x.Date.Year,
-                x.Date.Month,
-                1))
-            .ToDictionary(
-                x => x.Key,
-                x => new PeriodVariableAmount
-                {
-                    Central = x.Sum(p => p.Amount),
-                    Upper = x.Sum(p => p.UpperAmount)
-                });
-
-        var plannedByCategoryPeriod = plannedExpenses
-            .GroupBy(x => new
-            {
-                x.CategoryId,
-                PeriodStart = new DateOnly(
-                    x.Date.Year,
-                    x.Date.Month,
-                    1)
-            })
-            .ToDictionary(
-                group => (
-                    group.Key.CategoryId,
-                    group.Key.PeriodStart),
-                group => group.Sum(x => x.Amount));
-
-        var plannedByCategory = plannedExpenses
-            .GroupBy(x => x.CategoryId)
-            .ToDictionary(
-                group => group.Key,
-                group => group.Sum(x => x.Amount));
-
-        var result = new List<CategoryForecastRiskDto>();
-
-        foreach (var categoryId in candidateCategoryIds)
-        {
-            if (!categories.TryGetValue(categoryId, out var category))
-                continue;
-
-            shares.TryGetValue(categoryId, out var shareInfo);
-            var allocationShare = shareInfo?.AllocationShare ?? 0m;
-
-
-            var periods = new List<CategoryBudgetPeriodRiskDto>();
-
-            foreach (var periodStart in periodStarts)
-            {
-                if (!convertedBudgets.TryGetValue(
-                        (categoryId, periodStart),
-                        out var budgetAmount))
-                {
-                    continue;
-                }
-
-                var actual = actualByCategoryPeriod.GetValueOrDefault(
-                    (categoryId, periodStart));
-
-                var variable =
-                    variableByPeriod.TryGetValue(
-                        periodStart,
-                        out var foundVariable)
-                        ? foundVariable
-                        : new PeriodVariableAmount();
-
-                var projectedVariable =
-                    variable.Central * allocationShare;
-
-                var projectedVariableUpper =
-                    variable.Upper * allocationShare;
-
-                var planned =
-                    plannedByCategoryPeriod.GetValueOrDefault(
-                        (categoryId, periodStart));
-
-                var projectedPeriodTotal =
-                    actual + projectedVariable + planned;
-
-                var projectedUpperPeriodTotal =
-                    actual + projectedVariableUpper + planned;
-
-                periods.Add(new CategoryBudgetPeriodRiskDto
-                {
-                    PeriodStart = periodStart,
-                    BudgetAmount = RoundMoney(
-                        currency,
-                        budgetAmount),
-                    ActualSpentAmount = RoundMoney(
-                        currency,
-                        actual),
-                    ProjectedVariableAmount = RoundMoney(
-                        currency,
-                        projectedVariable),
-                    ProjectedVariableUpperAmount = RoundMoney(
-                        currency,
-                        projectedVariableUpper),
-                    KnownPlannedAmount = RoundMoney(
-                        currency,
-                        planned),
-                    ProjectedPeriodTotal = RoundMoney(
-                        currency,
-                        projectedPeriodTotal),
-                    ProjectedUpperPeriodTotal = RoundMoney(
-                        currency,
-                        projectedUpperPeriodTotal),
-                    OverBudgetAmount = RoundMoney(
-                        currency,
-                        Math.Max(
-                            0m,
-                            projectedPeriodTotal - budgetAmount)),
-                    UpperOverBudgetAmount = RoundMoney(
-                        currency,
-                        Math.Max(
-                            0m,
-                            projectedUpperPeriodTotal - budgetAmount))
-                });
-            }
-
-            var projectedVariableTotal =
-                mlResponse.TotalAmount * allocationShare;
-
-            var projectedVariableUpperTotal =
-                mlResponse.TotalUpperAmount * allocationShare;
-
-            var categoryKnownPlanned =
-                plannedByCategory.GetValueOrDefault(categoryId);
-
-            result.Add(new CategoryForecastRiskDto
-            {
-                CategoryId = category.Id,
-                CategoryName = category.Name,
-                SpendingPriority = category.SpendingPriority,
-                RecentSpendingAmount = RoundMoney(
-                    currency,
-                    shareInfo?.RecentAmount ?? 0m),
-                RecentSpendingShare = decimal.Round(
-                    shareInfo?.RecentShare ?? 0m,
-                    4,
-                    MidpointRounding.AwayFromZero),
-                HistoricalSpendingAmount = RoundMoney(
-                    currency,
-                    shareInfo?.HistoricalAmount ?? 0m),
-                HistoricalSpendingShare = decimal.Round(
-                    shareInfo?.HistoricalShare ?? 0m,
-                    4,
-                    MidpointRounding.AwayFromZero),
-                RecentActiveDayCount =
-                    shareInfo?.RecentActiveDayCount ?? 0,
-                RecentShareWeight = decimal.Round(
-                    shareInfo?.RecentWeight ?? 0m,
-                    4,
-                    MidpointRounding.AwayFromZero),
-                AllocationShare = decimal.Round(
-                    allocationShare,
-                    4,
-                    MidpointRounding.AwayFromZero),
-                ProjectedVariableAmount = RoundMoney(
-                    currency,
-                    projectedVariableTotal),
-                ProjectedVariableUpperAmount = RoundMoney(
-                    currency,
-                    projectedVariableUpperTotal),
-                KnownPlannedAmount = RoundMoney(
-                    currency,
-                    categoryKnownPlanned),
-                ProjectedTotalAmount = RoundMoney(
-                    currency,
-                    projectedVariableTotal +
-                    categoryKnownPlanned),
-                HasBudget = periods.Count > 0,
-                BudgetAmount = RoundMoney(
-                    currency,
-                    periods.Sum(x => x.BudgetAmount)),
-                ActualSpentInBudgetPeriods = RoundMoney(
-                    currency,
-                    periods.Sum(x => x.ActualSpentAmount)),
-                ProjectedOverBudgetAmount = RoundMoney(
-                    currency,
-                    periods.Sum(x => x.OverBudgetAmount)),
-                ProjectedUpperOverBudgetAmount = RoundMoney(
-                    currency,
-                    periods.Sum(x => x.UpperOverBudgetAmount)),
-                BudgetPeriods = periods
-            });
-        }
-
-        return new CategoryContextResult
-        {
-            Categories = result
-                .OrderByDescending(x => x.SpendingPriority)
-                .ThenByDescending(x => x.ProjectedVariableAmount)
-                .ToList()
-        };
-    }
-
-    private static Dictionary<int, decimal> BuildCategoryShares(
-        IReadOnlyCollection<int> categoryIds,
-        IReadOnlyDictionary<int, CategoryRow> categories,
-        IReadOnlyDictionary<int, decimal> recentByCategory,
-        decimal recentTotal)
-    {
-        var result = new Dictionary<int, decimal>();
-
-        if (recentTotal > 0m)
-        {
-            foreach (var categoryId in categoryIds)
-            {
-                result[categoryId] =
-                    recentByCategory.GetValueOrDefault(categoryId)
-                    / recentTotal;
-            }
-
-            return result;
-        }
-
-        var eligible = categoryIds
-            .Where(id =>
-                categories.TryGetValue(id, out var category) &&
-                category.SpendingPriority != SpendingPriority.Mandatory)
-            .ToArray();
-
-        if (eligible.Length == 0)
-            return result;
-
-        var equalShare = 1m / eligible.Length;
-
-        foreach (var categoryId in eligible)
-            result[categoryId] = equalShare;
-
-        return result;
     }
 
     private async Task<MlColdStartSurveyDto?> GetSurveyForMlAsync(
@@ -892,7 +443,6 @@ public sealed class ForecastAnalysisService : IForecastAnalysisService
         return amount * rate;
     }
 
-
     private static void ValidateMlResponse(
         int userId,
         string currency,
@@ -951,7 +501,6 @@ public sealed class ForecastAnalysisService : IForecastAnalysisService
             "ML service trả về khoảng dự báo không hợp lệ.");
         }
     }
-
 
     private static MlForecastRequestDto MapMlRequest(
         ForecastTrainingDatasetDto trainingData,
@@ -1225,6 +774,7 @@ public sealed class ForecastAnalysisService : IForecastAnalysisService
     private sealed class CategoryContextResult
     {
         public List<CategoryForecastRiskDto> Categories { get; init; } = [];
+        public decimal TotalBudgetAmount { get; init; }
     }
 
     private sealed class MoneyTransactionRow
@@ -1249,6 +799,8 @@ public sealed class ForecastAnalysisService : IForecastAnalysisService
     {
         public int Id { get; init; }
         public string Name { get; init; } = string.Empty;
+        public int? ParentCategoryId { get; init; }
+        public bool IsArchived { get; init; }
         public SpendingPriority SpendingPriority { get; init; }
     }
 

@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
+using ExpenseTrackerAPI.Application.Common;
 using ExpenseTrackerAPI.Application.DTOs;
 using ExpenseTrackerAPI.Infrastructure.Data;
 using ExpenseTrackerAPI.Domain.Entities;
@@ -12,11 +13,16 @@ public class AnalyticsService : IAnalyticsService
 {
     private readonly AppDbContext _context;
     private readonly ICurrencyService _currencyService;
+    private readonly IPlannedExpenseProvider _plannedExpenseProvider;
 
-    public AnalyticsService(AppDbContext context, ICurrencyService currencyService)
+    public AnalyticsService(
+        AppDbContext context,
+        ICurrencyService currencyService,
+        IPlannedExpenseProvider plannedExpenseProvider)
     {
         _context = context;
         _currencyService = currencyService;
+        _plannedExpenseProvider = plannedExpenseProvider;
     }
 
     public async Task<BalanceChartDto> GetChartAsync(
@@ -161,23 +167,34 @@ public class AnalyticsService : IAnalyticsService
     return result;
 }
 
-    public async Task<CategoryChartDto> GetCategoryChartAsync(int userId, string range, string currency)
+    public Task<CategoryChartDto> GetCategoryChartAsync(int userId, string range, string currency)
     {
-        var now = DateTime.UtcNow;
+        var today = VietnamTime.Today;
 
-        DateTime fromDate = range switch
+        var fromDay = range switch
         {
-            "day" => now.Date,
-            "week" => now.Date.AddDays(-6),
-            "month" => now.Date.AddDays(-30),
-            _ => now.Date.AddDays(-6)
+            "day" => today,
+            "week" => today.AddDays(-6),
+            // Tháng hiện tại, khớp với tổng chi tháng và ngân sách.
+            "month" => new DateOnly(today.Year, today.Month, 1),
+            _ => today.AddDays(-6)
         };
 
+        return GetCategoryChartAsync(
+            userId,
+            VietnamTime.StartOfDayUtc(fromDay),
+            DateTime.UtcNow,
+            currency);
+    }
+
+    public async Task<CategoryChartDto> GetCategoryChartAsync(int userId, DateTime fromDate, DateTime toDate, string currency)
+    {
         var baseCurrency = currency;
 
         var data = await _context.Transactions
             .Where(t => t.UserId == userId
                      && t.TransactionDate >= fromDate
+                     && t.TransactionDate <= toDate
                      && t.Type == TransactionType.Expense)
             .Include(t => t.UserCategory)
             .Select(t => new
@@ -237,13 +254,15 @@ public class AnalyticsService : IAnalyticsService
         var baseCurrency = currency;
         var data = await _context.Transactions.Where(t => t.UserId == userId && t.TransactionDate >= fromDate && t.TransactionDate <= toDate).Select(t => new
         {
-            Date = t.TransactionDate.Date,
+            t.TransactionDate,
             t.Type,
             t.Currency,
             t.Amount
         }).ToListAsync();
 
-        var grouped = data.GroupBy(x => x.Date).OrderBy(g => g.Key);
+        var grouped = data
+            .GroupBy(x => VietnamTime.ToDate(x.TransactionDate))
+            .OrderBy(g => g.Key);
 
         var rates = await _currencyService.GetRatesAsync(baseCurrency);
         var result = new TransactionChartDto();
@@ -275,6 +294,72 @@ public class AnalyticsService : IAnalyticsService
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Ước tính tổng chi tháng này = đã chi + chi thường ngày cho các ngày còn lại
+    /// + khoản định kỳ và kỳ trả nợ còn đến hạn trong tháng.
+    /// </summary>
+    public async Task<MonthOutlookDto> GetMonthOutlookAsync(int userId, string currency)
+    {
+        var target = NormalizeCurrency(currency);
+        var today = VietnamTime.Today;
+        var monthStart = new DateOnly(today.Year, today.Month, 1);
+        var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+        var fromUtc = VietnamTime.StartOfDayUtc(monthStart);
+        var toUtcExclusive = VietnamTime.StartOfDayUtc(today.AddDays(1));
+
+        var expenses = await _context.Transactions
+            .AsNoTracking()
+            .Where(t =>
+                t.UserId == userId &&
+                t.Type == TransactionType.Expense &&
+                t.TransactionDate >= fromUtc &&
+                t.TransactionDate < toUtcExclusive)
+            .Select(t => new
+            {
+                t.Amount,
+                t.Currency,
+                // Trả nợ, tiền nhà, khoản bất thường không lặp lại mỗi ngày.
+                IsVariable =
+                    t.LoanId == null &&
+                    t.ForecastTreatment == ForecastTreatment.Normal &&
+                    (t.UserCategory == null ||
+                     t.UserCategory.SpendingPriority != SpendingPriority.Mandatory)
+            })
+            .ToListAsync();
+
+        var rates = await _currencyService.GetRatesAsync(target);
+        decimal spent = 0m, variable = 0m;
+
+        foreach (var item in expenses)
+        {
+            var amount = ConvertAmount(item.Amount, item.Currency, target, rates);
+            spent += amount;
+            if (item.IsVariable) variable += amount;
+        }
+
+        // Kỳ nợ chưa trả thì biết chắc, kể cả đến hạn hôm nay. Khoản định kỳ hôm nay
+        // có thể đã được ghi thành giao dịch nên chỉ tính từ ngày mai.
+        var planned = (await LoanPlannedExpenses.GetAsync(
+            _context, _currencyService, userId, today, monthEnd, target)).Sum(x => x.Amount);
+
+        if (today < monthEnd)
+        {
+            planned += (await _plannedExpenseProvider.GetKnownPlannedExpensesAsync(
+                userId, today.AddDays(1), monthEnd, target)).Sum(x => x.Amount);
+        }
+
+        var remainingVariable = variable / today.Day * (monthEnd.Day - today.Day);
+
+        return new MonthOutlookDto
+        {
+            Currency = target,
+            SpentAmount = Math.Round(spent, 2),
+            VariableAmount = Math.Round(remainingVariable, 2),
+            PlannedAmount = Math.Round(planned, 2),
+            EstimatedTotal = Math.Round(spent + remainingVariable + planned, 2)
+        };
     }
 
     private static decimal GetTransactionEffect(

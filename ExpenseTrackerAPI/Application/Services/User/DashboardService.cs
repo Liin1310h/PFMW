@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ExpenseTrackerAPI.Application.Common;
 using ExpenseTrackerAPI.Application.DTOs;
 using ExpenseTrackerAPI.Infrastructure.Data;
 using ExpenseTrackerAPI.Domain.Entities;
@@ -19,9 +20,10 @@ public class DashboardService : IDashboardService
 
     public async Task<DashboardDto> GetDashboardAsync(int userId, string currency)
     {
-        var now = DateTime.UtcNow;
-        var startOfMonth = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var startOfNextMonth = startOfMonth.AddMonths(1);
+        var today = VietnamTime.Today;
+        var firstDay = new DateOnly(today.Year, today.Month, 1);
+        var startOfMonth = VietnamTime.StartOfDayUtc(firstDay);
+        var startOfNextMonth = VietnamTime.StartOfDayUtc(firstDay.AddMonths(1));
 
         var transactions = await _context.Transactions
             .Where(t => t.UserId == userId

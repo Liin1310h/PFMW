@@ -31,12 +31,22 @@ builder.Services.AddSwaggerGen();
 
 builder.Services.AddSignalR();
 
+// Danh sách origin đọc từ Cors:AllowedOrigins (env: Cors__AllowedOrigins__0, ...)
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>();
+
+if (allowedOrigins is not { Length: > 0 })
+{
+    allowedOrigins = ["http://localhost:3000", "http://localhost:5173"];
+}
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend",
         policy =>
         {
-            policy.WithOrigins("http://localhost:3000", "http://localhost:5173")
+            policy.WithOrigins(allowedOrigins)
                   .AllowAnyHeader()
                   .AllowAnyMethod()
                   .AllowCredentials();
@@ -94,6 +104,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ISettingsService, SettingsService>();
 builder.Services.AddScoped<IUserCategoryService, UserCategoryService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddScoped<IStarterSetupService, StarterSetupService>();
 builder.Services.AddScoped<ITransactionService, TransactionService>();
 
 builder.Services.AddHttpClient<ICurrencyService, CurrencyService>();

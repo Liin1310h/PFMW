@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ExpenseTrackerAPI.API.Controllers.User;
 
 [ApiController]
+[Authorize]
 [Route("api/media")]
 public class MediaController : ControllerBase
 {

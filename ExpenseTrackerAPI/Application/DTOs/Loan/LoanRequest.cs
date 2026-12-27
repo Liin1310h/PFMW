@@ -4,7 +4,7 @@ namespace ExpenseTrackerAPI.Application.DTOs;
 
 public class LoanRequest
 {
-    public required string Currency = "VND";
+    public required string Currency { get; set; } = "VND";
     /// <summary>
     /// Loại đối tượng vay
     /// </summary>

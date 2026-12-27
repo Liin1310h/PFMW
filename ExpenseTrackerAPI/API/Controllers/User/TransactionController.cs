@@ -2,11 +2,12 @@ using System.Security.Claims;
 using ExpenseTrackerAPI.Application.DTOs;
 using ExpenseTrackerAPI.Application.Interfaces.User;
 using ExpenseTrackerAPI.Domain.Enums;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ExpenseTrackerAPI.API.Controllers.User;
 
-// [Authorize]
+[Authorize]
 [Route("api/[controller]")]
 [ApiController]
 public class TransactionsController : ControllerBase
@@ -89,12 +90,16 @@ public class TransactionsController : ControllerBase
         }
     }
 
-    [HttpGet("{id}")]
-    public async Task<IActionResult> GetTransactionById([FromQuery] int id)
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> GetTransactionById(int id)
     {
         try
         {
-            return Ok(await _transService.GetTransactionByIdAsync(id, GetUserId()));
+            var transaction = await _transService.GetTransactionByIdAsync(id, GetUserId());
+
+            return transaction == null
+                ? NotFound("Giao dịch không tồn tại.")
+                : Ok(transaction);
         }
         catch (Exception ex)
         {

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ExpenseTrackerAPI.Application.Interfaces.User;
 using System.Security.Claims;
@@ -6,6 +7,7 @@ namespace ExpenseTrackerAPI.API.Controllers.User;
 
 [Route("api/[controller]")]
 [ApiController]
+[Authorize]
 public class AnalyticsController : ControllerBase
 {
     private readonly IAnalyticsService _analyticsService;
@@ -36,13 +38,32 @@ public class AnalyticsController : ControllerBase
     }
 
     [HttpGet("chart/category")]
-    public async Task<IActionResult> GetCategoryChart(string currency, [FromQuery] string range = "week")
+    public async Task<IActionResult> GetCategoryChart(
+        string currency,
+        [FromQuery] string range = "week",
+        [FromQuery] DateTime? fromDate = null,
+        [FromQuery] DateTime? toDate = null)
     {
         try
         {
             var userId = GetUserId();
-            var result = await _analyticsService.GetCategoryChartAsync(userId, range, currency);
+            var result = fromDate.HasValue && toDate.HasValue
+                ? await _analyticsService.GetCategoryChartAsync(userId, fromDate.Value, toDate.Value, currency)
+                : await _analyticsService.GetCategoryChartAsync(userId, range, currency);
             return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpGet("month-outlook")]
+    public async Task<IActionResult> GetMonthOutlook(string currency)
+    {
+        try
+        {
+            return Ok(await _analyticsService.GetMonthOutlookAsync(GetUserId(), currency));
         }
         catch (Exception ex)
         {

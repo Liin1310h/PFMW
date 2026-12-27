@@ -1,9 +1,12 @@
+using ExpenseTrackerAPI.Application.Common;
 using ExpenseTrackerAPI.Infrastructure.Data;
 using ExpenseTrackerAPI.Domain.Entities;
 using ExpenseTrackerAPI.Application.DTOs;
 using Microsoft.EntityFrameworkCore;
 using ExpenseTrackerAPI.Application.Interfaces.User;
 using ExpenseTrackerAPI.Domain.Enums;
+using static ExpenseTrackerAPI.Application.Services.LoanPaymentAllocator;
+using static ExpenseTrackerAPI.Application.Services.LoanScheduleCalculator;
 
 namespace ExpenseTrackerAPI.Application.Services;
 
@@ -30,7 +33,7 @@ public class LoanService : ILoanService
         {
             ValidateCreateLoanRequest(request);
 
-            var account = await GetOwnedAccountAsync(request.AccountId, userId);
+            var account = await GetOwnedAccountForUpdateAsync(request.AccountId, userId);
 
             var loanCurrency = NormalizeCurrency(request.Currency);
             var accountCurrency = NormalizeCurrency(account.Currency);
@@ -41,7 +44,8 @@ public class LoanService : ILoanService
 
             ValidateRepaymentMethodWithDurationUnit(request.RepaymentMethod, request.DurationUnit);
 
-            var appliedAmount = await ConvertIdNeededAsync(request.PrincipalAmount, loanCurrency, accountCurrency);
+            var appliedAmount = RoundMoney(
+                await ConvertIdNeededAsync(request.PrincipalAmount, loanCurrency, accountCurrency));
 
             var allocationStrategy = ResolveAllocationStrategy(request.CounterPartyType, request.AllocationStrategy);
 
@@ -106,7 +110,8 @@ public class LoanService : ILoanService
             _context.Loans.Add(loan);
             await _context.SaveChangesAsync();
 
-            GenerateRepaymentSchedules(loan, durationMonths);
+            _context.RepaymentSchedules.AddRange(
+                GenerateRepaymentSchedules(loan, durationMonths));
             await _context.SaveChangesAsync();
 
             // Xác định loại giao dịch: Cho vay (Lend) -> Ví giảm | Đi vay (Borrow) -> Ví tăng
@@ -130,6 +135,7 @@ public class LoanService : ILoanService
                 Amount = request.PrincipalAmount,
                 Currency = loanCurrency,
                 ConvertedAmount = loanCurrency == accountCurrency ? null : appliedAmount,
+                ConvertedCurrency = loanCurrency == accountCurrency ? null : accountCurrency,
 
                 Type = transType,
                 FromAccountId = request.IsLending ? request.AccountId : null,
@@ -143,9 +149,12 @@ public class LoanService : ILoanService
             };
 
             _context.Transactions.Add(transaction);
-            _context.Accounts.Update(account);
 
             await _context.SaveChangesAsync();
+
+            await AccountLedger.RebuildSnapshotsAsync(_context, account, userId);
+            await _context.SaveChangesAsync();
+
             await dbTransaction.CommitAsync();
 
             return loan;
@@ -171,9 +180,7 @@ public class LoanService : ILoanService
 
         try
         {
-            var loan = await _context.Loans
-                .Include(l => l.Schedules)
-                .FirstOrDefaultAsync(l => l.Id == loanId && l.UserId == userId);
+            var loan = await GetOwnedLoanForUpdateAsync(loanId, userId);
 
             if (loan == null)
                 throw new Exception("Khoản vay không tồn tại.");
@@ -187,6 +194,7 @@ public class LoanService : ILoanService
             ValidateUpdateLoanRequest(request);
 
             var hasRepayment = loan.Schedules.Any(HasAnyPayment);
+            Transaction? movedTransaction = null;
 
             var scheduleAffectingChanged = HasScheduleAffectingChange(loan, request);
 
@@ -212,7 +220,7 @@ public class LoanService : ILoanService
                     if (initialTransaction != null)
                     {
                         initialTransaction.TransactionDate = loan.StartDate;
-                        _context.Transactions.Update(initialTransaction);
+                        movedTransaction = initialTransaction;
                     }
                 }
 
@@ -241,7 +249,8 @@ public class LoanService : ILoanService
 
                 await _context.SaveChangesAsync();
 
-                GenerateRepaymentSchedules(loan, durationMonths);
+                _context.RepaymentSchedules.AddRange(
+                    GenerateRepaymentSchedules(loan, durationMonths));
             }
 
             loan.NextReminderDate = CalculateNextReminderDate(
@@ -250,9 +259,19 @@ public class LoanService : ILoanService
                 loan.ReminderBeforeDays
             );
 
-            _context.Loans.Update(loan);
-
             await _context.SaveChangesAsync();
+
+            // Đổi ngày giải ngân làm thay đổi thứ tự giao dịch của tài khoản.
+            var movedAccountId = movedTransaction?.FromAccountId ?? movedTransaction?.ToAccountId;
+
+            if (movedAccountId.HasValue)
+            {
+                var account = await GetOwnedAccountForUpdateAsync(movedAccountId.Value, userId);
+
+                await AccountLedger.RebuildSnapshotsAsync(_context, account, userId);
+                await _context.SaveChangesAsync();
+            }
+
             await dbTransaction.CommitAsync();
         }
         catch
@@ -276,9 +295,7 @@ public class LoanService : ILoanService
         {
             ValidateRepaymentRequest(request);
 
-            var loan = await _context.Loans
-                .Include(l => l.Schedules)
-                .FirstOrDefaultAsync(l => l.Id == request.LoanId && l.UserId == userId);
+            var loan = await GetOwnedLoanForUpdateAsync(request.LoanId, userId);
 
             if (loan == null)
                 throw new Exception("Khoản vay không tồn tại.");
@@ -289,7 +306,7 @@ public class LoanService : ILoanService
             if (loan.Status == LoanStatus.Cancelled)
                 throw new Exception("Khoản vay này đã bị huỷ.");
 
-            var account = await GetOwnedAccountAsync(request.AccountId, userId);
+            var account = await GetOwnedAccountForUpdateAsync(request.AccountId, userId);
 
             var transactionDate = request.TransactionDate == default
                 ? DateTime.UtcNow
@@ -386,6 +403,9 @@ public class LoanService : ILoanService
                 ConvertedAmount = repaymentCurrency == accountCurrency
                     ? null
                     : appliedAmountInAccountCurrency,
+                ConvertedCurrency = repaymentCurrency == accountCurrency
+                    ? null
+                    : accountCurrency,
 
                 Type = repaymentTransactionType,
 
@@ -412,10 +432,12 @@ public class LoanService : ILoanService
             };
 
             _context.Transactions.Add(repaymentTransaction);
-            _context.Loans.Update(loan);
-            _context.Accounts.Update(account);
 
             await _context.SaveChangesAsync();
+
+            await AccountLedger.RebuildSnapshotsAsync(_context, account, userId);
+            await _context.SaveChangesAsync();
+
             await dbTransaction.CommitAsync();
 
             return repaymentTransaction;
@@ -501,9 +523,7 @@ public class LoanService : ILoanService
         using var dbTransaction = await _context.Database.BeginTransactionAsync();
         try
         {
-            var loan = await _context.Loans
-                .Include(l => l.Schedules)
-                .FirstOrDefaultAsync(l => l.Id == loanId && l.UserId == userId);
+            var loan = await GetOwnedLoanForUpdateAsync(loanId, userId);
 
             if (loan == null)
                 throw new Exception("Khoản vay không tồn tại.");
@@ -518,7 +538,6 @@ public class LoanService : ILoanService
 
             if (hasSchedulePayment)
                 throw new Exception("Không thể xoá khoản vay đã phát sinh thanh toán.");
-
 
             var transactions = await _context.Transactions
                 .Where(t => t.LoanId == loanId && t.UserId == userId)
@@ -550,7 +569,7 @@ public class LoanService : ILoanService
 
             var initialTransaction = initialTransactions.Single();
 
-            await RollbackInitialLoanTransactionAsync(initialTransaction, userId);
+            var account = await RollbackInitialLoanTransactionAsync(initialTransaction, userId);
 
             _context.Transactions.RemoveRange(transactions);
 
@@ -560,6 +579,10 @@ public class LoanService : ILoanService
             _context.Loans.Remove(loan);
 
             await _context.SaveChangesAsync();
+
+            await AccountLedger.RebuildSnapshotsAsync(_context, account, userId);
+            await _context.SaveChangesAsync();
+
             await dbTransaction.CommitAsync();
         }
         catch
@@ -700,56 +723,7 @@ public class LoanService : ILoanService
         if (dateTime == default)
             throw new Exception("Ngày bắt đầu vay không hợp lệ.");
 
-        if (dateTime.Kind == DateTimeKind.Utc)
-            return dateTime;
-
-        if (dateTime.Kind == DateTimeKind.Local)
-            return dateTime.ToUniversalTime();
-
-        return DateTime.SpecifyKind(dateTime, DateTimeKind.Utc);
-    }
-
-    /// <summary>
-    /// !Chuẩn hoá kỳ hạn về tháng
-    /// </summary>
-    /// <param name="duration"></param>
-    /// <param name="durationUnit"></param>
-    /// <returns></returns>
-    private static int ResolveDurationMonths(int duration, DurationUnit durationUnit)
-    {
-        if (duration <= 0)
-            throw new Exception("Kỳ hạn vay phải lớn hơn 0.");
-
-        var unit = durationUnit;
-        return unit switch
-        {
-            DurationUnit.Month => duration,
-            DurationUnit.Year => duration * 12,
-            DurationUnit.Day => 1,
-            _ => throw new Exception("Đơn vị kỳ hạn không hợp lệ.")
-        };
-    }
-
-    /// <summary>
-    /// Hàm tính dueDate
-    /// </summary>
-    /// <param name="startDate"></param>
-    /// <param name="duration"></param>
-    /// <param name="durationUnit"></param>
-    /// <returns></returns>
-    /// <exception cref="Exception"></exception>
-    private static DateTime CalculateDueDate(DateTime startDate, int duration, DurationUnit durationUnit)
-    {
-        if (duration <= 0)
-            throw new Exception("Kỳ hạn vay phải lớn hơn 0.");
-
-        return durationUnit switch
-        {
-            DurationUnit.Day => startDate.AddDays(duration),
-            DurationUnit.Month => startDate.AddMonths(duration),
-            DurationUnit.Year => startDate.AddYears(duration),
-            _ => throw new Exception("Đơn vị kỳ hạn không hợp lệ.")
-        };
+        return VietnamTime.ToUtc(dateTime);
     }
 
     /// <summary>
@@ -848,19 +822,42 @@ public class LoanService : ILoanService
 
     #region Helper 
     /// <summary>
-    ///! Check xem tài khoản có hợp lệ không
+    ///! Khoá tài khoản và check xem có hợp lệ không
     /// (phải tồn tại và phải của user)
     /// </summary>
     /// <param name="accountId"></param>
     /// <param name="userId"></param>
     /// <returns></returns>
-    private async Task<Account> GetOwnedAccountAsync(int accountId, int userId)
+    private async Task<Account> GetOwnedAccountForUpdateAsync(int accountId, int userId)
     {
-        var account = await _context.Accounts.FirstOrDefaultAsync(a => a.Id == accountId && a.UserId == userId);
+        return await AccountLedger.LockOwnedAccountAsync(_context, accountId, userId)
+            ?? throw new Exception("Tài khoản không tồn tại hoặc không thuộc quyền sở hữu của bạn!");
+    }
 
-        if (account == null)
-            throw new Exception("Tài khoản không tồn tại hoặc không thuộc quyền sở hữu của bạn!");
-        return account;
+    /// <summary>
+    /// Khoá dòng khoản vay rồi mới đọc lịch trả nợ,
+    /// tránh hai request cùng thanh toán một kỳ.
+    /// </summary>
+    private async Task<Loan?> GetOwnedLoanForUpdateAsync(int loanId, int userId)
+    {
+        var loan = await _context.Loans
+            .FromSqlInterpolated($"""
+                SELECT *
+                FROM "Loans"
+                WHERE "Id" = {loanId}
+                  AND "UserId" = {userId}
+                FOR UPDATE
+                """)
+            .SingleOrDefaultAsync();
+
+        if (loan != null)
+        {
+            await _context.Entry(loan)
+                .Collection(l => l.Schedules)
+                .LoadAsync();
+        }
+
+        return loan;
     }
 
     /// <summary>
@@ -875,40 +872,6 @@ public class LoanService : ILoanService
         if (string.Equals(fromCurrency, toCurrency, StringComparison.OrdinalIgnoreCase)) return amount;
 
         return await _currencyService.ConvertAsync(amount, fromCurrency, toCurrency);
-    }
-
-    /// <summary>
-    /// !Tính lãi ngày
-    /// </summary>
-    /// <param name="startDate"></param>
-    /// <param name="endDate"></param>
-    /// <returns></returns>
-    private static int CalculateInterestDays(DateTime startDate, DateTime endDate)
-    {
-        var days = (endDate.Date - startDate.Date).Days;
-
-        return Math.Max(days, 1);
-    }
-
-    /// <summary>
-    /// !Làm tròn tiền
-    /// </summary>
-    /// <param name="value"></param>
-    /// <returns></returns>
-    private static decimal RoundMoney(decimal value)
-    {
-        return Math.Round(value, 2, MidpointRounding.AwayFromZero);
-    }
-
-    /// <summary>
-    /// !Hàm mũ
-    /// </summary>
-    /// <param name="value"></param>
-    /// <param name="exponent"></param>
-    /// <returns></returns>
-    private static decimal Pow(decimal value, int exponent)
-    {
-        return (decimal)Math.Pow((double)value, exponent);
     }
 
     /// <summary>
@@ -1017,7 +980,7 @@ public class LoanService : ILoanService
     /// <param name="userId"></param>
     /// <returns></returns>
     /// <exception cref="Exception"></exception>
-    private async Task RollbackInitialLoanTransactionAsync(Transaction transaction, int userId)
+    private async Task<Account> RollbackInitialLoanTransactionAsync(Transaction transaction, int userId)
     {
         if (transaction.Type != TransactionType.Lend &&
             transaction.Type != TransactionType.Borrow)
@@ -1030,7 +993,7 @@ public class LoanService : ILoanService
         if (!accountId.HasValue)
             throw new Exception("Giao dịch gốc không có tài khoản hợp lệ.");
 
-        var account = await GetOwnedAccountAsync(accountId.Value, userId);
+        var account = await GetOwnedAccountForUpdateAsync(accountId.Value, userId);
 
         var amountInAccountCurrency = transaction.ConvertedAmount ?? transaction.Amount;
 
@@ -1060,444 +1023,7 @@ public class LoanService : ILoanService
                 throw new Exception($"Loại giao dịch không hợp lệ khi xoá khoản vay: {transaction.Type}");
         }
 
-        _context.Accounts.Update(account);
-    }
-    #endregion
-
-    #region Build schedules
-
-    /// <summary>
-    /// !Tạo kế hoạch trả nợ tuỳ vào loại lãi suất và kỳ hạn đã chọn
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <param name="durationMonths"></param>
-    /// <returns></returns>
-    private void GenerateRepaymentSchedules(Loan loan, int durationMonths)
-    {
-        switch (loan.RepaymentMethod)
-        {
-            case RepaymentMethod.NoInterest:
-                GenerateNoInterestSchedule(loan);
-                break;
-
-            case RepaymentMethod.SinglePayment:
-                GenerateSinglePaymentSchedule(loan, durationMonths);
-                break;
-
-            case RepaymentMethod.FlatRateInstallment:
-                GenerateFlatRateInstallmentSchedule(loan, durationMonths);
-                break;
-
-            case RepaymentMethod.EqualPrincipal:
-                GenerateEqualPrincipalSchedule(loan, durationMonths);
-                break;
-
-            case RepaymentMethod.EqualPayment:
-                GenerateEqualPaymentSchedule(loan, durationMonths);
-                break;
-
-            case RepaymentMethod.InterestOnly:
-                GenerateInterestOnlySchedule(loan, durationMonths);
-                break;
-
-            default:
-                throw new Exception("Phương thức trả nợ không hợp lệ.");
-        }
-    }
-
-    /// <summary>
-    /// !Build schedule khi không có lãi
-    /// </summary>
-    /// <param name="loan"></param>
-    private void GenerateNoInterestSchedule(Loan loan)
-    {
-        var periodStart = loan.StartDate;
-        var periodEnd = loan.DueDate;
-
-        var schedule = CreateSchedule(
-            loan: loan,
-            period: 1,
-            periodStart: periodStart,
-            periodEnd: periodEnd,
-            openingPrincipal: loan.PrincipalAmount,
-            principal: loan.PrincipalAmount,
-            interest: 0,
-            fee: 0,
-            penalty: 0
-        );
-
-        _context.RepaymentSchedules.Add(schedule);
-    }
-
-    /// <summary>
-    /// !Trả 1 lần cuối kỳ
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <param name="durationMonths"></param>
-    private void GenerateSinglePaymentSchedule(Loan loan, int durationMonths)
-    {
-        var periodStart = loan.StartDate;
-        var periodEnd = loan.DueDate;
-
-        var interest = CalculateSinglePaymentInterest(
-            loan,
-            loan.PrincipalAmount,
-            periodStart,
-            periodEnd,
-            durationMonths
-        );
-
-        var schedule = CreateSchedule(
-            loan: loan,
-            period: 1,
-            periodStart: periodStart,
-            periodEnd: periodEnd,
-            openingPrincipal: loan.PrincipalAmount,
-            principal: loan.PrincipalAmount,
-            interest: interest,
-            fee: 0,
-            penalty: 0
-        );
-
-        _context.RepaymentSchedules.Add(schedule);
-    }
-
-    /// <summary>
-    /// !Trả góp lãi phẳng
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <param name="durationMonths"></param>
-    private void GenerateFlatRateInstallmentSchedule(Loan loan, int durationMonths)
-    {
-        var monthlyPrincipal = RoundMoney(loan.PrincipalAmount / durationMonths);
-        var remaining = loan.PrincipalAmount;
-
-        var previousPeriodEnd = loan.StartDate;
-
-        for (int period = 1; period <= durationMonths; period++)
-        {
-            var periodStart = previousPeriodEnd;
-            var periodEnd = GetPeriodEndDate(loan, period);
-
-            var openingPrincipal = remaining;
-
-            var principal = period == durationMonths
-                ? openingPrincipal
-                : monthlyPrincipal;
-
-            var interest = CalculateFlatRateInterestForPeriod(
-                loan,
-                loan.PrincipalAmount,
-                periodStart,
-                periodEnd
-            );
-
-            var schedule = CreateSchedule(
-                loan: loan,
-                period: period,
-                periodStart: periodStart,
-                periodEnd: periodEnd,
-                openingPrincipal: openingPrincipal,
-                principal: principal,
-                interest: interest,
-                fee: 0,
-                penalty: 0
-            );
-
-            _context.RepaymentSchedules.Add(schedule);
-
-            remaining = schedule.ClosingPrincipalBalance;
-            previousPeriodEnd = periodEnd;
-        }
-    }
-
-    /// <summary>
-    /// !Gốc đều, lãi dư nợ giảm dần
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <param name="durationMonths"></param>
-    private void GenerateEqualPrincipalSchedule(Loan loan, int durationMonths)
-    {
-        var monthlyPrincipal = RoundMoney(loan.PrincipalAmount / durationMonths);
-        var remaining = loan.PrincipalAmount;
-
-        var previousPeriodEnd = loan.StartDate;
-
-        for (int period = 1; period <= durationMonths; period++)
-        {
-            var periodStart = previousPeriodEnd;
-            var periodEnd = GetPeriodEndDate(loan, period);
-
-            var openingPrincipal = remaining;
-
-            var principal = period == durationMonths
-                ? openingPrincipal
-                : monthlyPrincipal;
-
-            var interest = CalculateInterestForPeriod(
-                loan,
-                openingPrincipal,
-                periodStart,
-                periodEnd
-            );
-
-            var schedule = CreateSchedule(
-                loan: loan,
-                period: period,
-                periodStart: periodStart,
-                periodEnd: periodEnd,
-                openingPrincipal: openingPrincipal,
-                principal: principal,
-                interest: interest,
-                fee: 0,
-                penalty: 0
-            );
-
-            _context.RepaymentSchedules.Add(schedule);
-
-            remaining = schedule.ClosingPrincipalBalance;
-            previousPeriodEnd = periodEnd;
-        }
-    }
-
-    /// <summary>
-    /// !Trả góp đều (mỗi tháng 1 số tiền)
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <param name="durationMonths"></param>
-    /// <exception cref="Exception"></exception>
-    private void GenerateEqualPaymentSchedule(Loan loan, int durationMonths)
-    {
-        var periodRate = GetMonthlyRate(loan);
-        var remaining = loan.PrincipalAmount;
-
-        decimal fixedPayment;
-
-        if (periodRate == 0)
-        {
-            fixedPayment = RoundMoney(loan.PrincipalAmount / durationMonths);
-        }
-        else
-        {
-            var factor = Pow(1 + periodRate, durationMonths);
-
-            fixedPayment = RoundMoney(
-                loan.PrincipalAmount * periodRate * factor / (factor - 1)
-            );
-        }
-
-        var previousPeriodEnd = loan.StartDate;
-
-        for (int period = 1; period <= durationMonths; period++)
-        {
-            var periodStart = previousPeriodEnd;
-            var periodEnd = GetPeriodEndDate(loan, period);
-
-            var openingPrincipal = remaining;
-
-            var interest = CalculateInterestForPeriod(
-                loan,
-                openingPrincipal,
-                periodStart,
-                periodEnd
-            );
-
-            decimal principal;
-
-            if (period == durationMonths)
-            {
-                principal = openingPrincipal;
-                fixedPayment = principal + interest;
-            }
-            else
-            {
-                principal = fixedPayment - interest;
-
-                if (principal <= 0)
-                    throw new Exception("Tiền trả mỗi kỳ không đủ để thanh toán phần lãi.");
-            }
-
-            var schedule = CreateSchedule(
-                loan: loan,
-                period: period,
-                periodStart: periodStart,
-                periodEnd: periodEnd,
-                openingPrincipal: openingPrincipal,
-                principal: principal,
-                interest: interest,
-                fee: 0,
-                penalty: 0
-            );
-
-            _context.RepaymentSchedules.Add(schedule);
-
-            remaining = schedule.ClosingPrincipalBalance;
-            previousPeriodEnd = periodEnd;
-        }
-    }
-
-    /// <summary>
-    /// !Trả lãi hằng tháng, cuối kỳ trả gốc
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <param name="durationMonths"></param>
-    private void GenerateInterestOnlySchedule(Loan loan, int durationMonths)
-    {
-        var remaining = loan.PrincipalAmount;
-        var previousPeriodEnd = loan.StartDate;
-
-        for (int period = 1; period <= durationMonths; period++)
-        {
-            var periodStart = previousPeriodEnd;
-            var periodEnd = GetPeriodEndDate(loan, period);
-
-            var openingPrincipal = remaining;
-
-            var principal = period == durationMonths
-                ? openingPrincipal
-                : 0;
-
-            var interest = CalculateInterestForPeriod(
-                loan,
-                openingPrincipal,
-                periodStart,
-                periodEnd
-            );
-
-            var schedule = CreateSchedule(
-                loan: loan,
-                period: period,
-                periodStart: periodStart,
-                periodEnd: periodEnd,
-                openingPrincipal: openingPrincipal,
-                principal: principal,
-                interest: interest,
-                fee: 0,
-                penalty: 0
-            );
-
-            _context.RepaymentSchedules.Add(schedule);
-
-            remaining = schedule.ClosingPrincipalBalance;
-            previousPeriodEnd = periodEnd;
-        }
-    }
-
-    /// <summary>
-    /// !Hàm tạo 1 dòng schedule
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <param name="period"></param>
-    /// <param name="periodStart"></param>
-    /// <param name="periodEnd"></param>
-    /// <param name="openingPrincipal"></param>
-    /// <param name="principal"></param>
-    /// <param name="interest"></param>
-    /// <param name="fee"></param>
-    /// <param name="penalty"></param>
-    /// <returns></returns>
-    private static RepaymentSchedule CreateSchedule(Loan loan, int period, DateTime periodStart, DateTime periodEnd, decimal openingPrincipal, decimal principal, decimal interest, decimal fee, decimal penalty)
-    {
-        openingPrincipal = RoundMoney(openingPrincipal);
-        principal = RoundMoney(principal);
-        interest = RoundMoney(interest);
-        fee = RoundMoney(fee);
-        penalty = RoundMoney(penalty);
-
-        if (principal > openingPrincipal)
-            principal = openingPrincipal;
-
-        var closingPrincipal = RoundMoney(openingPrincipal - principal);
-
-        if (closingPrincipal < 0)
-            closingPrincipal = 0;
-
-        var totalAmount = RoundMoney(principal + interest + fee + penalty);
-
-        return new RepaymentSchedule
-        {
-            LoanId = loan.Id,
-            Period = period,
-
-            PeriodStartDate = periodStart,
-            PeriodEndDate = periodEnd,
-            InterestDays = CalculateInterestDays(periodStart, periodEnd),
-
-            OpeningPrincipalBalance = openingPrincipal,
-
-            PrincipalAmount = principal,
-            InterestAmount = interest,
-            FeeAmount = fee,
-            PenaltyAmount = penalty,
-
-            TotalAmount = totalAmount,
-
-            ClosingPrincipalBalance = closingPrincipal,
-
-            DueDate = periodEnd,
-
-            Status = RepaymentScheduleStatus.Pending,
-            IsPaid = false,
-            PaidDate = null,
-
-            PaidPrincipalAmount = 0,
-            PaidInterestAmount = 0,
-            PaidFeeAmount = 0,
-            PaidPenaltyAmount = 0,
-            PaidTotalAmount = 0
-        };
-    }
-
-    /// <summary>
-    /// !Tính ngày kết thúc kỳ
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <param name="period"></param>
-    /// <returns></returns>
-    /// <exception cref="Exception"></exception>
-    private static DateTime GetPeriodEndDate(Loan loan, int period)
-    {
-        if (period <= 0)
-            throw new Exception("Kỳ trả nợ không hợp lệ.");
-
-        if (loan.PaymentDayOfMonth.HasValue)
-        {
-            return GetMonthlyDueDate(
-                loan.StartDate,
-                period,
-                loan.PaymentDayOfMonth.Value
-            );
-        }
-
-        return loan.StartDate.AddMonths(period);
-    }
-
-    /// <summary>
-    /// !Ngày trả nợ theo ngày trong tháng 
-    /// </summary>
-    /// <param name="startDate"></param>
-    /// <param name="period"></param>
-    /// <param name="paymentDayOfMonth"></param>
-    /// <returns></returns>
-    /// <exception cref="Exception"></exception>
-    private static DateTime GetMonthlyDueDate(DateTime startDate, int period, int paymentDayOfMonth)
-    {
-        if (paymentDayOfMonth < 1 || paymentDayOfMonth > 31)
-            throw new Exception("Ngày trả nợ trong tháng phải từ 1 đến 31.");
-
-        var targetMonth = startDate.AddMonths(period);
-
-        var day = Math.Min(paymentDayOfMonth, DateTime.DaysInMonth(targetMonth.Year, targetMonth.Month));
-
-        return new DateTime(
-            targetMonth.Year,
-            targetMonth.Month,
-            day,
-            startDate.Hour,
-            startDate.Minute,
-            startDate.Second,
-            startDate.Kind
-        );
+        return account;
     }
     #endregion
 
@@ -1552,162 +1078,6 @@ public class LoanService : ILoanService
     }
 
     /// <summary>
-    /// !Phân bổ tiền vào các kỳ
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <param name="period"></param>
-    /// <param name="totalPaid"></param>
-    /// <param name="paidDate"></param>
-    /// <returns></returns>
-    private PaymentAllocationResult ApplyPaymentToSchedules(Loan loan, int? period, decimal totalPaid, DateTime paidDate)
-    {
-        var result = new PaymentAllocationResult();
-
-        var schedules = BuildRepaymentTargets(loan, period);
-
-        if (!schedules.Any())
-        {
-            result.UnappliedAmount = totalPaid;
-            return result;
-        }
-
-        var remainingPayment = totalPaid;
-
-        foreach (var schedule in schedules)
-        {
-            if (remainingPayment <= 0)
-                break;
-
-            var applied = ApplyPaymentToSingleSchedule(
-                loan.AllocationStrategy,
-                schedule,
-                remainingPayment
-            );
-
-            remainingPayment = RoundMoney(remainingPayment - applied.TotalPaid);
-
-            result.FeePaid += applied.FeePaid;
-            result.PenaltyPaid += applied.PenaltyPaid;
-            result.InterestPaid += applied.InterestPaid;
-            result.PrincipalPaid += applied.PrincipalPaid;
-            result.TotalPaid += applied.TotalPaid;
-
-            UpdateSchedulePaymentStatus(schedule, paidDate);
-        }
-
-        result.FeePaid = RoundMoney(result.FeePaid);
-        result.PenaltyPaid = RoundMoney(result.PenaltyPaid);
-        result.InterestPaid = RoundMoney(result.InterestPaid);
-        result.PrincipalPaid = RoundMoney(result.PrincipalPaid);
-        result.TotalPaid = RoundMoney(result.TotalPaid);
-        result.UnappliedAmount = RoundMoney(remainingPayment);
-
-        return result;
-    }
-
-    /// <summary>
-    /// !Chọn các kỳ được thanh toán
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <param name="period"></param>
-    /// <returns></returns>
-    /// <exception cref="Exception"></exception>
-    private static List<RepaymentSchedule> BuildRepaymentTargets(Loan loan, int? period)
-    {
-        var unpaidSchedules = loan.Schedules
-            .Where(s => s.Status != RepaymentScheduleStatus.Cancelled)
-            .Where(s => s.UnpaidAmount > 0)
-            .OrderBy(s => s.Period)
-            .ToList();
-
-        if (!unpaidSchedules.Any())
-            return new List<RepaymentSchedule>();
-
-        var firstUnpaidSchedule = unpaidSchedules.First();
-
-        if (period.HasValue)
-        {
-            var selectedSchedule = unpaidSchedules
-                .FirstOrDefault(s => s.Period == period.Value);
-
-            if (selectedSchedule == null)
-                throw new Exception("Kỳ thanh toán không tồn tại hoặc đã được thanh toán đủ.");
-
-            // Chặn không cho trả kỳ sau mà kỳ trước chưa trả
-            if (selectedSchedule.Period != firstUnpaidSchedule.Period)
-            {
-                throw new Exception(
-                    $"Vui lòng thanh toán kỳ {firstUnpaidSchedule.Period} trước khi thanh toán kỳ {selectedSchedule.Period}."
-                );
-            }
-
-            if (loan.PrepaymentPolicy == PrepaymentPolicy.AllowAndRecalculateSchedule)
-            {
-                throw new Exception("Chức năng trả trước và tính lại lịch trả nợ chưa được hỗ trợ.");
-            }
-
-            if (loan.PrepaymentPolicy == PrepaymentPolicy.AllowWithoutRecalculation)
-            {
-                return unpaidSchedules
-                    .Where(s => s.Period >= selectedSchedule.Period)
-                    .OrderBy(s => s.Period)
-                    .ToList();
-            }
-
-            return new List<RepaymentSchedule> { selectedSchedule };
-        }
-
-        if (loan.PrepaymentPolicy == PrepaymentPolicy.NotAllowed)
-        {
-            return new List<RepaymentSchedule> { firstUnpaidSchedule };
-        }
-
-        return unpaidSchedules;
-    }
-
-    /// <summary>
-    /// !Cập nhật trạng thái từng kỳ
-    /// </summary>
-    /// <param name="schedule"></param>
-    /// <param name="paidDate"></param>
-    private static void UpdateSchedulePaymentStatus(RepaymentSchedule schedule, DateTime paidDate)
-    {
-        schedule.PaidTotalAmount = RoundMoney(
-            schedule.PaidPrincipalAmount +
-            schedule.PaidInterestAmount +
-            schedule.PaidFeeAmount +
-            schedule.PaidPenaltyAmount
-        );
-
-        if (schedule.UnpaidAmount <= 0)
-        {
-            schedule.IsPaid = true;
-            schedule.PaidDate = paidDate;
-            schedule.Status = RepaymentScheduleStatus.Paid;
-            return;
-        }
-
-        if (schedule.PaidTotalAmount > 0)
-        {
-            schedule.IsPaid = false;
-            schedule.PaidDate = null;
-
-            schedule.Status = paidDate.Date > schedule.DueDate.Date
-                ? RepaymentScheduleStatus.Overdue
-                : RepaymentScheduleStatus.PartiallyPaid;
-
-            return;
-        }
-
-        schedule.IsPaid = false;
-        schedule.PaidDate = null;
-
-        schedule.Status = paidDate.Date > schedule.DueDate.Date
-            ? RepaymentScheduleStatus.Overdue
-            : RepaymentScheduleStatus.Pending;
-    }
-
-    /// <summary>
     /// !Cập nhật trạng thái khoản vay
     /// </summary>
     /// <param name="loan"></param>
@@ -1728,11 +1098,11 @@ public class LoanService : ILoanService
             return;
         }
 
-        var today = DateTime.UtcNow.Date;
+        var today = VietnamTime.Today;
         var hasOverdueSchedule = loan.Schedules.Any(s =>
             s.Status != RepaymentScheduleStatus.Cancelled &&
             s.UnpaidAmount > 0 &&
-            s.DueDate.Date < today
+            VietnamTime.ToDate(s.DueDate) < today
         );
 
         loan.Status = hasOverdueSchedule
@@ -1740,263 +1110,7 @@ public class LoanService : ILoanService
             : LoanStatus.Active;
     }
     #endregion
-    #region Phân bổ tiền vào kỳ
 
-    /// <summary>
-    /// !Phân bổ tiền vào một kỳ
-    /// </summary>
-    /// <param name="strategy"></param>
-    /// <param name="schedule"></param>
-    /// <param name="availableAmount"></param>
-    /// <returns></returns>
-    private static PaymentAllocationResult ApplyPaymentToSingleSchedule(PaymentAllocationStrategy strategy, RepaymentSchedule schedule, decimal availableAmount)
-    {
-        var result = new PaymentAllocationResult();
-
-        if (availableAmount <= 0)
-            return result;
-
-        switch (strategy)
-        {
-            case PaymentAllocationStrategy.FeePenaltyInterestPrincipal:
-                ApplyFee(schedule, result, ref availableAmount);
-                ApplyPenalty(schedule, result, ref availableAmount);
-                ApplyInterest(schedule, result, ref availableAmount);
-                ApplyPrincipal(schedule, result, ref availableAmount);
-                break;
-
-            case PaymentAllocationStrategy.PrincipalInterest:
-                ApplyPrincipal(schedule, result, ref availableAmount);
-                ApplyInterest(schedule, result, ref availableAmount);
-                ApplyFee(schedule, result, ref availableAmount);
-                ApplyPenalty(schedule, result, ref availableAmount);
-                break;
-
-            case PaymentAllocationStrategy.InterestPrincipal:
-            default:
-                ApplyInterest(schedule, result, ref availableAmount);
-                ApplyPrincipal(schedule, result, ref availableAmount);
-                ApplyFee(schedule, result, ref availableAmount);
-                ApplyPenalty(schedule, result, ref availableAmount);
-                break;
-        }
-
-        result.TotalPaid = RoundMoney(
-            result.FeePaid +
-            result.PenaltyPaid +
-            result.InterestPaid +
-            result.PrincipalPaid
-        );
-
-        return result;
-    }
-
-    /// <summary>
-    /// !Hàm apply phí
-    /// </summary>
-    /// <param name="schedule"></param>
-    /// <param name="result"></param>
-    /// <param name="availableAmount"></param>
-    private static void ApplyFee(RepaymentSchedule schedule, PaymentAllocationResult result, ref decimal availableAmount)
-    {
-        var unpaid = schedule.UnpaidFeeAmount;
-
-        if (unpaid <= 0 || availableAmount <= 0)
-            return;
-
-        var applied = Math.Min(availableAmount, unpaid);
-
-        schedule.PaidFeeAmount = RoundMoney(schedule.PaidFeeAmount + applied);
-        result.FeePaid = RoundMoney(result.FeePaid + applied);
-        availableAmount = RoundMoney(availableAmount - applied);
-    }
-
-    /// <summary>
-    /// !Apply tiền phạt
-    /// </summary>
-    /// <param name="schedule"></param>
-    /// <param name="result"></param>
-    /// <param name="availableAmount"></param>
-    private static void ApplyPenalty(RepaymentSchedule schedule, PaymentAllocationResult result, ref decimal availableAmount)
-    {
-        var unpaid = schedule.UnpaidPenaltyAmount;
-
-        if (unpaid <= 0 || availableAmount <= 0)
-            return;
-
-        var applied = Math.Min(availableAmount, unpaid);
-
-        schedule.PaidPenaltyAmount = RoundMoney(schedule.PaidPenaltyAmount + applied);
-        result.PenaltyPaid = RoundMoney(result.PenaltyPaid + applied);
-        availableAmount = RoundMoney(availableAmount - applied);
-    }
-
-    /// <summary>
-    /// !Apply lãi
-    /// </summary>
-    /// <param name="schedule"></param>
-    /// <param name="result"></param>
-    /// <param name="availableAmount"></param>
-    private static void ApplyInterest(RepaymentSchedule schedule, PaymentAllocationResult result, ref decimal availableAmount)
-    {
-        var unpaid = schedule.UnpaidInterestAmount;
-
-        if (unpaid <= 0 || availableAmount <= 0)
-            return;
-
-        var applied = Math.Min(availableAmount, unpaid);
-
-        schedule.PaidInterestAmount = RoundMoney(schedule.PaidInterestAmount + applied);
-        result.InterestPaid = RoundMoney(result.InterestPaid + applied);
-        availableAmount = RoundMoney(availableAmount - applied);
-    }
-
-    /// <summary>
-    /// !Apply tiền gốc
-    /// </summary>
-    /// <param name="schedule"></param>
-    /// <param name="result"></param>
-    /// <param name="availableAmount"></param>
-    private static void ApplyPrincipal(RepaymentSchedule schedule, PaymentAllocationResult result, ref decimal availableAmount)
-    {
-        var unpaid = schedule.UnpaidPrincipalAmount;
-
-        if (unpaid <= 0 || availableAmount <= 0)
-            return;
-
-        var applied = Math.Min(availableAmount, unpaid);
-
-        schedule.PaidPrincipalAmount = RoundMoney(schedule.PaidPrincipalAmount + applied);
-        result.PrincipalPaid = RoundMoney(result.PrincipalPaid + applied);
-        availableAmount = RoundMoney(availableAmount - applied);
-    }
-    #endregion
-    #region Tính lãi
-    /// <summary>
-    /// !Tính lãi theo kỳ
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <param name="openingPrincipal"></param>
-    /// <param name="periodStart"></param>
-    /// <param name="periodEnd"></param>
-    /// <returns></returns>
-    private static decimal CalculateInterestForPeriod(Loan loan, decimal openingPrincipal, DateTime periodStart, DateTime periodEnd)
-    {
-        if (loan.RepaymentMethod == RepaymentMethod.NoInterest ||
-            loan.InterestRate == 0)
-        {
-            return 0;
-        }
-
-        if (loan.IsInterestAccruedDaily)
-        {
-            var days = CalculateInterestDays(periodStart, periodEnd);
-            var dailyRate = GetDailyRate(loan);
-
-            return RoundMoney(openingPrincipal * dailyRate * days);
-        }
-
-        var monthlyRate = GetMonthlyRate(loan);
-
-        return RoundMoney(openingPrincipal * monthlyRate);
-    }
-
-    /// <summary>
-    /// Tính lãi phẳng
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <param name="originalPrincipal"></param>
-    /// <param name="periodStart"></param>
-    /// <param name="periodEnd"></param>
-    /// <returns></returns>
-    private static decimal CalculateFlatRateInterestForPeriod(Loan loan, decimal originalPrincipal, DateTime periodStart, DateTime periodEnd)
-    {
-        if (loan.InterestRate == 0)
-            return 0;
-
-        if (loan.IsInterestAccruedDaily)
-        {
-            var days = CalculateInterestDays(periodStart, periodEnd);
-            var dailyRate = GetDailyRate(loan);
-
-            return RoundMoney(originalPrincipal * dailyRate * days);
-        }
-
-        var monthlyRate = GetMonthlyRate(loan);
-
-        return RoundMoney(originalPrincipal * monthlyRate);
-    }
-    /// <summary>
-    /// !Tính lãi cho SinglePayment
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <param name="principal"></param>
-    /// <param name="periodStart"></param>
-    /// <param name="periodEnd"></param>
-    /// <param name="durationMonths"></param>
-    /// <returns></returns>
-    private static decimal CalculateSinglePaymentInterest(Loan loan, decimal principal, DateTime periodStart, DateTime periodEnd, int durationMonths)
-    {
-        if (loan.RepaymentMethod == RepaymentMethod.NoInterest || loan.InterestRate == 0)
-        {
-            return 0;
-        }
-
-        if (loan.IsInterestAccruedDaily || loan.DurationUnit == DurationUnit.Day)
-        {
-            var days = CalculateInterestDays(periodStart, periodEnd);
-            var dailyRate = GetDailyRate(loan);
-
-            return RoundMoney(principal * dailyRate * days);
-        }
-
-        var monthlyRate = GetMonthlyRate(loan);
-
-        return RoundMoney(principal * monthlyRate * durationMonths);
-    }
-
-
-    #endregion
-
-    #region Quy đổi lãi suất
-    /// <summary>
-    /// !Lãi suất tháng
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <returns></returns>
-    /// <exception cref="Exception"></exception>
-    private static decimal GetMonthlyRate(Loan loan)
-    {
-        var rate = loan.InterestRate / 100m;
-
-        return loan.InterestUnit switch
-        {
-            InterestUnit.PercentPerYear => rate / 12m,
-            InterestUnit.PercentPerMonth => rate,
-            InterestUnit.PercentPerDay => rate * 30m,
-            _ => throw new Exception("Đơn vị lãi suất không hợp lệ.")
-        };
-    }
-
-    /// <summary>
-    /// !Lãi suất ngày
-    /// </summary>
-    /// <param name="loan"></param>
-    /// <returns></returns>
-    /// <exception cref="Exception"></exception>
-    private static decimal GetDailyRate(Loan loan)
-    {
-        var rate = loan.InterestRate / 100m;
-
-        return loan.InterestUnit switch
-        {
-            InterestUnit.PercentPerYear => rate / 365m,
-            InterestUnit.PercentPerMonth => rate / 30m,
-            InterestUnit.PercentPerDay => rate,
-            _ => throw new Exception("Đơn vị lãi suất không hợp lệ.")
-        };
-    }
-    #endregion
     #region Build
     /// <summary>
     /// Build note cho loan transaction
@@ -2042,21 +1156,10 @@ public class LoanService : ILoanService
         return note;
     }
     #endregion
-    private class PaymentAllocationResult
-    {
-        public decimal PrincipalPaid { get; set; }
-        public decimal InterestPaid { get; set; }
-        public decimal FeePaid { get; set; }
-        public decimal PenaltyPaid { get; set; }
-
-        public decimal TotalPaid { get; set; }
-
-        public decimal UnappliedAmount { get; set; }
-    }
 
     private async Task RefreshOverdueLoansAsync(int userId)
     {
-        var today = DateTime.UtcNow.Date;
+        var today = VietnamTime.Today;
 
         var loans = await _context.Loans
             .Include(l => l.Schedules)
@@ -2085,7 +1188,7 @@ public class LoanService : ILoanService
             var hasOverdueSchedule = loan.Schedules.Any(s =>
                 s.Status != RepaymentScheduleStatus.Cancelled &&
                 s.UnpaidAmount > 0 &&
-                s.DueDate.Date < today
+                VietnamTime.ToDate(s.DueDate) < today
             );
 
             var newStatus = hasOverdueSchedule
@@ -2107,7 +1210,7 @@ public class LoanService : ILoanService
                     continue;
                 }
 
-                var newScheduleStatus = schedule.DueDate.Date < today
+                var newScheduleStatus = VietnamTime.ToDate(schedule.DueDate) < today
                     ? RepaymentScheduleStatus.Overdue
                     : schedule.PaidTotalAmount > 0
                         ? RepaymentScheduleStatus.PartiallyPaid

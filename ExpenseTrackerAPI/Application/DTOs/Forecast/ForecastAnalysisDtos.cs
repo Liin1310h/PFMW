@@ -95,6 +95,9 @@ public sealed class ForecastDailyOverviewDto
 
 public sealed class ForecastBalanceRiskDto
 {
+    /// <summary>False: người dùng chưa có tài khoản, các số dư bên dưới không có ý nghĩa.</summary>
+    public bool HasAccounts { get; set; }
+
     public decimal CurrentBalance { get; set; }
     public decimal SafetyBufferAmount { get; set; }
 
@@ -148,6 +151,9 @@ public sealed class CategoryForecastRiskDto
     public decimal BudgetAmount { get; set; }
     public decimal ActualSpentInBudgetPeriods { get; set; }
 
+    /// <summary>
+    /// Gồm mức vượt của chính danh mục và phần được chia từ ngân sách cha.
+    /// </summary>
     public decimal ProjectedOverBudgetAmount { get; set; }
     public decimal ProjectedUpperOverBudgetAmount { get; set; }
 

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ExpenseTrackerAPI.Application.Interfaces.User;
 using System.Security.Claims;
@@ -6,6 +7,7 @@ namespace ExpenseTrackerAPI.API.Controllers.User;
 
 [Route("api/[controller]")]
 [ApiController]
+[Authorize]
 public class DashboardController : ControllerBase
 {
     private readonly IDashboardService _dashboardService;

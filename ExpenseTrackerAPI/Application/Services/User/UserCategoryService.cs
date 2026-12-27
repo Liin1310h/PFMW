@@ -1117,7 +1117,7 @@ public class UserCategoryService : IUserCategoryService
             : color.Trim().ToUpperInvariant();
     }
 
-    private static string NormalizeName(string value)
+    internal static string NormalizeName(string value)
     {
         var decomposed = value
             .Trim()

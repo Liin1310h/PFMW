@@ -41,7 +41,6 @@ class ForecastService:
     _MAX_BACKTEST_HORIZON_DAYS = 7
     _MIN_BACKTEST_TRAIN_DAYS = 28
     _DEFAULT_PROPHET_IMPROVEMENT_RATIO = 0.05
-    _MAX_ALLOWED_MAE_DEGRADATION_RATIO = 0.05
 
     def __init__(self) -> None:
         self._cache = ForecastCache(
@@ -413,7 +412,7 @@ class ForecastService:
                 f"{self._format_metric(metric_name, baseline_score)}; "
                 f"mức cải thiện {improvement_ratio * 100:.2f}% "
                 "chưa đáp ứng ngưỡng "
-                f"{required_improvement * 100:.0f}% hoặc MAE kém ổn định."
+                f"{required_improvement * 100:.0f}%."
             ),
             validation,
         )
@@ -573,18 +572,10 @@ class ForecastService:
             self._get_prophet_improvement_ratio()
         )
 
-        mae_is_stable = (
-            prophet_mae
-            <= baseline_mae
-            * (
-                1.0
-                + self._MAX_ALLOWED_MAE_DEGRADATION_RATIO
-            )
-        )
-
+        # WAPE và MAE tính trên cùng tập kiểm tra nên luôn tỷ lệ với nhau,
+        # không cần thêm điều kiện riêng cho MAE.
         prophet_is_better = (
             improvement_ratio >= required_improvement
-            and mae_is_stable
         )
 
         return (

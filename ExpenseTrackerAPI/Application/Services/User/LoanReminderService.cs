@@ -1,3 +1,4 @@
+using ExpenseTrackerAPI.Application.Common;
 using ExpenseTrackerAPI.Application.Interfaces;
 using ExpenseTrackerAPI.Application.Interfaces.Notifications;
 using ExpenseTrackerAPI.Domain.Entities;
@@ -51,7 +52,7 @@ public class LoanReminderService : ILoanReminderService
                 continue;
             }
 
-            if (targetSchedule.DueDate.Date < now.Date)
+            if (VietnamTime.ToDate(targetSchedule.DueDate) < VietnamTime.ToDate(now))
             {
                 loan.Status = LoanStatus.Overdue;
                 targetSchedule.Status = RepaymentScheduleStatus.Overdue;
@@ -106,17 +107,19 @@ public class LoanReminderService : ILoanReminderService
     private static string BuildReminderMessage(Loan loan, RepaymentSchedule schedule, DateTime now)
     {
         var amount = schedule.UnpaidAmount;
-        var dueDateText = schedule.DueDate.ToString("dd/MM/yyyy");
-        var daysLeft = (schedule.DueDate.Date - now.Date).Days;
+        var dueDate = VietnamTime.ToDate(schedule.DueDate);
+        var today = VietnamTime.ToDate(now);
+        var dueDateText = dueDate.ToString("dd/MM/yyyy");
+        var daysLeft = dueDate.DayNumber - today.DayNumber;
 
-        if (schedule.DueDate.Date < now.Date)
+        if (dueDate < today)
         {
             return loan.IsLending
                 ? $"{loan.CounterPartyName} đã quá hạn trả bạn kỳ {schedule.Period}: {amount:N0} {loan.Currency}, hạn ngày {dueDateText}."
                 : $"Bạn đã quá hạn trả {loan.CounterPartyName} kỳ {schedule.Period}: {amount:N0} {loan.Currency}, hạn ngày {dueDateText}.";
         }
 
-        if (schedule.DueDate.Date == now.Date)
+        if (dueDate == today)
         {
             return loan.IsLending
                 ? $"{loan.CounterPartyName} đến hạn trả bạn hôm nay kỳ {schedule.Period}: {amount:N0} {loan.Currency}."
@@ -153,14 +156,16 @@ public class LoanReminderService : ILoanReminderService
 
         var currentSchedule = unpaidSchedules.First();
 
-        if (currentSchedule.DueDate.Date > now.Date)
+        var currentDueDate = VietnamTime.ToDate(currentSchedule.DueDate);
+
+        if (currentDueDate > VietnamTime.ToDate(now))
         {
             var nextRepeatedReminder = AddByReminderFrequency(
                 now,
                 loan.ReminderFrequency
             );
 
-            if (nextRepeatedReminder.Date <= currentSchedule.DueDate.Date)
+            if (VietnamTime.ToDate(nextRepeatedReminder) <= currentDueDate)
             {
                 candidates.Add(nextRepeatedReminder);
             }

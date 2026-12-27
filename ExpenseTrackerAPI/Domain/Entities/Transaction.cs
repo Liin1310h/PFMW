@@ -64,7 +64,16 @@ public class Transaction
     public TransactionType Type { get; set; } = TransactionType.Expense;
 
     public ForecastTreatment ForecastTreatment { get; set; } = ForecastTreatment.Normal;
-    
+
+    /// <summary>
+    /// Chủ sở hữu giao dịch
+    /// </summary>
+    [Required]
+    public int UserId { get; set; }
+    [JsonIgnore]
+    [ForeignKey("UserId")]
+    public virtual User? User { get; set; }
+
     public int? FromAccountId { get; set; }
     [JsonIgnore]
     [ForeignKey("FromAccountId")]
