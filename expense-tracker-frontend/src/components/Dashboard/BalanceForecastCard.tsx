@@ -15,6 +15,7 @@ import {
   useChartTheme,
 } from "../../theme/chartTheme";
 import { formatMoney } from "../../utils/formatMoney";
+import PurchaseScenarioPanel from "./PurchaseScenarioPanel";
 
 /** "2026-12-21" thành "21/12". */
 const shortDay = (value: string) =>
@@ -38,6 +39,7 @@ export default function BalanceForecastCard({ currency, reloadKey }: Props) {
   const [forecast, setForecast] = useState<BalanceForecast | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [scenarioOpen, setScenarioOpen] = useState(false);
 
   const fetchForecast = useCallback(
     () =>
@@ -276,6 +278,21 @@ export default function BalanceForecastCard({ currency, reloadKey }: Props) {
               <li>{t.balanceForecast.missingRecords}</li>
             )}
           </ul>
+
+          {scenarioOpen ? (
+            <PurchaseScenarioPanel
+              currency={forecast.currency}
+              onClose={() => setScenarioOpen(false)}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setScenarioOpen(true)}
+              className="btn-secondary mt-4"
+            >
+              {t.balanceForecast.scenarioOpen}
+            </button>
+          )}
         </>
       )}
     </section>

@@ -28,6 +28,9 @@ import numpy as np
 
 from app.schemas.balance_forecast import (
     BalanceForecastMethod,
+    BalanceOutcome,
+    BalanceScenarioRequest,
+    BalanceScenarioResponse,
     BalanceForecastPoint,
     BalanceForecastReliability,
     BalanceForecastRequest,
@@ -292,9 +295,17 @@ def _money(value: float) -> float:
     return round(float(value), 2)
 
 
-def forecast_balance(
+@dataclass(slots=True)
+class _SimulatedBalances:
+    balances: np.ndarray
+    simulation: SpendingSimulation
+    history_day_count: int
+    forecast_start: date
+
+
+def _simulate_balances(
     request: BalanceForecastRequest,
-) -> BalanceForecastResponse:
+) -> _SimulatedBalances:
     rng = np.random.default_rng(_seed_for(request))
     history = build_daily_history(request.daily_spending, request.as_of_date)
     forecast_start = request.as_of_date + timedelta(days=1)
@@ -311,6 +322,20 @@ def forecast_balance(
     daily_net = scheduled_daily_amounts(request)[None, :] - simulation.paths
     balances = request.current_balance + np.cumsum(daily_net, axis=1)
 
+    return _SimulatedBalances(
+        balances=balances,
+        simulation=simulation,
+        history_day_count=len(history),
+        forecast_start=forecast_start,
+    )
+
+
+def _summarize(
+    request: BalanceForecastRequest,
+    balances: np.ndarray,
+    forecast_start: date,
+) -> BalanceOutcome:
+    """Phân vị từng ngày, ngày mục tiêu và số dư thấp nhất của các đường."""
     tail = (1.0 - request.confidence) / 2
     lower, median, upper = np.quantile(
         balances,
@@ -339,17 +364,7 @@ def forecast_balance(
         [tail, 0.5, 1.0 - tail],
     )
 
-    return BalanceForecastResponse(
-        user_id=request.user_id,
-        currency=request.currency,
-        generated_at=datetime.now(timezone.utc),
-        method=simulation.method,
-        reliability=_reliability(simulation),
-        warnings=_warnings(request, simulation),
-        history_day_count=len(history),
-        weeks_used=simulation.weeks_used,
-        simulations=request.simulations,
-        confidence=request.confidence,
+    return BalanceOutcome(
         points=points,
         target=BalanceTargetSummary(
             date=target_point.date,
@@ -365,4 +380,70 @@ def forecast_balance(
             upper=_money(lowest_upper),
         ),
         probability_ever_negative=float((lowest < 0).mean()),
+    )
+
+
+def forecast_balance(
+    request: BalanceForecastRequest,
+) -> BalanceForecastResponse:
+    simulated = _simulate_balances(request)
+    outcome = _summarize(request, simulated.balances, simulated.forecast_start)
+
+    return BalanceForecastResponse(
+        user_id=request.user_id,
+        currency=request.currency,
+        generated_at=datetime.now(timezone.utc),
+        method=simulated.simulation.method,
+        reliability=_reliability(simulated.simulation),
+        warnings=_warnings(request, simulated.simulation),
+        history_day_count=simulated.history_day_count,
+        weeks_used=simulated.simulation.weeks_used,
+        simulations=request.simulations,
+        confidence=request.confidence,
+        points=outcome.points,
+        target=outcome.target,
+        lowest_balance=outcome.lowest_balance,
+        probability_ever_negative=outcome.probability_ever_negative,
+    )
+
+
+def forecast_balance_scenario(
+    request: BalanceScenarioRequest,
+) -> BalanceScenarioResponse:
+    """So số dư khi có và khi không có một khoản dự định (ví dụ mua trả góp).
+
+    Hai kết quả dùng chung các đường mô phỏng chi biến động, nên chênh lệch
+    giữa chúng chỉ đến từ khoản dự định, không lẫn sai số ngẫu nhiên.
+    Phần "không có" trùng với dự báo số dư thường cho cùng dữ liệu.
+    """
+    base_request = BalanceForecastRequest.model_validate(
+        request.model_dump(exclude={"scenario_flows"}),
+    )
+    simulated = _simulate_balances(base_request)
+
+    scenario_daily = np.zeros(request.horizon_days, dtype=float)
+    for flow in request.scenario_flows:
+        index = (flow.date - request.as_of_date).days - 1
+        if 0 <= index < request.horizon_days:
+            scenario_daily[index] += flow.amount
+    with_scenario = simulated.balances + np.cumsum(scenario_daily)[None, :]
+
+    return BalanceScenarioResponse(
+        user_id=request.user_id,
+        currency=request.currency,
+        generated_at=datetime.now(timezone.utc),
+        method=simulated.simulation.method,
+        reliability=_reliability(simulated.simulation),
+        warnings=_warnings(base_request, simulated.simulation),
+        confidence=request.confidence,
+        baseline=_summarize(
+            base_request,
+            simulated.balances,
+            simulated.forecast_start,
+        ),
+        with_scenario=_summarize(
+            base_request,
+            with_scenario,
+            simulated.forecast_start,
+        ),
     )

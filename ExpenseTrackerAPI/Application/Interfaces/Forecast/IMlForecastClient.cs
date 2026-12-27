@@ -11,4 +11,8 @@ public interface IMlForecastClient
     Task<MlBalanceForecastResponseDto> BalanceForecastAsync(
         MlBalanceForecastRequestDto request,
         CancellationToken cancellationToken = default);
+
+    Task<MlBalanceScenarioResponseDto> BalanceScenarioAsync(
+        MlBalanceScenarioRequestDto request,
+        CancellationToken cancellationToken = default);
 }

@@ -226,3 +226,65 @@ export const getBalanceForecast = async (
 
   return response.data;
 };
+
+export type BalanceOutcome = {
+  points: BalanceForecastPoint[];
+  target?: BalanceForecastPoint | null;
+  lowestBalance?: { lower: number; median: number; upper: number } | null;
+  probabilityEverNegative: number;
+};
+
+export type PurchaseScenarioInput = {
+  currency: string;
+  name: string;
+  price: number;
+  downPayment: number;
+  /** 0 là trả thẳng. */
+  months: number;
+  /** Lãi suất năm, phần trăm. */
+  annualInterestRate: number;
+  /** Phí chuyển đổi trả góp, phần trăm số tiền vay. */
+  feePercent: number;
+  /** "YYYY-MM-DD", mặc định ngày mai. */
+  purchaseDate?: string;
+  horizonDays?: number;
+};
+
+export type InstallmentPlan = {
+  price: number;
+  downPayment: number;
+  financedAmount: number;
+  months: number;
+  monthlyPayment: number;
+  fee: number;
+  totalPaid: number;
+  extraCost: number;
+  payments: { date: string; amount: number; period: number }[];
+};
+
+export type PurchaseScenario = {
+  currency: string;
+  hasAccounts: boolean;
+  currentBalance: number;
+  horizonDays: number;
+  confidence: number;
+  method: string;
+  reliability: string;
+  warnings: string[];
+  plan: InstallmentPlan;
+  /** Số kỳ trả sau khoảng dự báo, chưa nằm trong số dư. */
+  paymentsAfterHorizon: number;
+  baseline?: BalanceOutcome | null;
+  withPurchase?: BalanceOutcome | null;
+};
+
+export const getPurchaseScenario = async (
+  input: PurchaseScenarioInput,
+): Promise<PurchaseScenario> => {
+  const response = await API.post<PurchaseScenario>(
+    "/forecast/balance/scenario",
+    { horizonDays: 90, ...input },
+  );
+
+  return response.data;
+};

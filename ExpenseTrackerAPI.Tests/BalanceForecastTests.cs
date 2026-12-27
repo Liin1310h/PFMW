@@ -164,6 +164,70 @@ public sealed class BalanceForecastTests(DatabaseFixture fixture)
             }));
     }
 
+    private async Task<(PurchaseScenarioDto Result, FakeMlForecastClient Ml)> ScenarioAsync(
+        int userId,
+        PurchaseScenarioRequest request)
+    {
+        await using var db = fixture.CreateContext();
+        var currency = new FakeCurrencyService();
+        var ml = new FakeMlForecastClient(VietnamTime.Today.AddDays(1), SpendPerDay);
+
+        var service = new ForecastAnalysisService(
+            db,
+            new ForecastDataService(db, currency),
+            ml,
+            new ForecastRecommendationEngine(),
+            new NoPlannedExpenses(),
+            currency,
+            Options.Create(new ForecastCategoryShareOptions()));
+
+        return (await service.GetPurchaseScenarioAsync(userId, request), ml);
+    }
+
+    [Fact]
+    public async Task Installment_SendsPaymentsInsideHorizon_AndComparesBalances()
+    {
+        var userId = await fixture.AddUserAsync();
+        await fixture.AddAccountAsync(userId, 20_000_000m);
+
+        var (result, ml) = await ScenarioAsync(userId, new PurchaseScenarioRequest
+        {
+            Name = "Điện thoại",
+            Price = 15_000_000m,
+            DownPayment = 3_000_000m,
+            Months = 12,
+            HorizonDays = 90
+        });
+
+        // Trả trước ngày mai, rồi các kỳ 1 triệu mỗi tháng; trong 90 ngày có 2 hoặc 3 kỳ.
+        var flows = ml.LastScenarioRequest!.ScenarioFlows;
+        Assert.Equal(-3_000_000m, flows[0].Amount);
+        Assert.Equal(VietnamTime.Today.AddDays(1), flows[0].Date);
+        Assert.All(flows.Skip(1), x => Assert.Equal(-1_000_000m, x.Amount));
+        Assert.Equal(13 - flows.Count, result.PaymentsAfterHorizon);
+
+        Assert.Equal(1_000_000m, result.Plan.MonthlyPayment);
+        var paidInHorizon = -flows.Sum(x => x.Amount);
+        Assert.Equal(
+            result.Baseline!.Target!.Median - paidInHorizon,
+            result.WithPurchase!.Target!.Median);
+    }
+
+    [Fact]
+    public async Task PurchaseDateOutsideHorizon_IsRejected()
+    {
+        var userId = await fixture.AddUserAsync();
+        await fixture.AddAccountAsync(userId, 1_000_000m);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => ScenarioAsync(userId, new PurchaseScenarioRequest
+        {
+            Price = 1_000_000m,
+            Months = 0,
+            HorizonDays = 30,
+            PurchaseDate = VietnamTime.Today.AddDays(31)
+        }));
+    }
+
     private sealed class FixedPlannedExpenses(params KnownPlannedExpenseDto[] items)
         : IPlannedExpenseProvider
     {

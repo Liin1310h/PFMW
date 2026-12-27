@@ -109,10 +109,7 @@ public sealed class FakeMlForecastClient(DateOnly start, decimal amountPerDay)
             });
         }
 
-        var target = request.TargetDate is { } targetDate
-            ? points.Single(x => x.Date == targetDate)
-            : points[^1];
-        var lowest = points.Min(x => x.Median);
+        var outcome = Outcome(request, points);
 
         return Task.FromResult(new MlBalanceForecastResponseDto
         {
@@ -122,6 +119,65 @@ public sealed class FakeMlForecastClient(DateOnly start, decimal amountPerDay)
             Method = "weekly_bootstrap",
             Reliability = "high",
             Confidence = request.Confidence,
+            Points = outcome.Points,
+            Target = outcome.Target,
+            LowestBalance = outcome.LowestBalance,
+            ProbabilityEverNegative = outcome.ProbabilityEverNegative
+        });
+    }
+
+    public MlBalanceScenarioRequestDto? LastScenarioRequest { get; private set; }
+
+    /// <summary>Không có món mua như BalanceForecastAsync, có món mua thì trừ thêm.</summary>
+    public async Task<MlBalanceScenarioResponseDto> BalanceScenarioAsync(
+        MlBalanceScenarioRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        LastScenarioRequest = request;
+        var baseline = await BalanceForecastAsync(request, cancellationToken);
+
+        var paid = 0m;
+        var points = baseline.Points
+            .Select(point =>
+            {
+                paid += request.ScenarioFlows
+                    .Where(x => x.Date == point.Date)
+                    .Sum(x => x.Amount);
+                var balance = point.Median + paid;
+                return new MlBalancePointDto
+                {
+                    Date = point.Date,
+                    Lower = balance,
+                    Median = balance,
+                    Upper = balance,
+                    ProbabilityNegative = balance < 0m ? 1m : 0m
+                };
+            })
+            .ToList();
+
+        return new MlBalanceScenarioResponseDto
+        {
+            UserId = request.UserId,
+            Currency = request.Currency,
+            Method = baseline.Method,
+            Reliability = baseline.Reliability,
+            Confidence = request.Confidence,
+            Baseline = Outcome(request, baseline.Points),
+            WithScenario = Outcome(request, points)
+        };
+    }
+
+    private static MlBalanceOutcomeDto Outcome(
+        MlBalanceForecastRequestDto request,
+        List<MlBalancePointDto> points)
+    {
+        var target = request.TargetDate is { } targetDate
+            ? points.Single(x => x.Date == targetDate)
+            : points[^1];
+        var lowest = points.Min(x => x.Median);
+
+        return new MlBalanceOutcomeDto
+        {
             Points = points,
             Target = target,
             LowestBalance = new MlBalanceRangeDto
@@ -131,7 +187,7 @@ public sealed class FakeMlForecastClient(DateOnly start, decimal amountPerDay)
                 Upper = lowest
             },
             ProbabilityEverNegative = lowest < 0m ? 1m : 0m
-        });
+        };
     }
 }
 

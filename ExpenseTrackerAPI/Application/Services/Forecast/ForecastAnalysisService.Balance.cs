@@ -20,21 +20,72 @@ public sealed partial class ForecastAnalysisService
         BalanceForecastQuery query,
         CancellationToken cancellationToken = default)
     {
+        var (result, request) = await PrepareBalanceForecastAsync(
+            userId,
+            query.Currency,
+            query.HorizonDays,
+            query.HistoryDays,
+            query.TargetDate,
+            cancellationToken);
+
+        // Chưa có tài khoản thì không biết số dư, dự báo không có ý nghĩa.
+        if (request is null)
+            return result;
+
+        var response = await _mlForecastClient.BalanceForecastAsync(
+            request,
+            cancellationToken);
+
+        ValidateBalanceResponse(
+            userId,
+            request.Currency,
+            request.AsOfDate.AddDays(1),
+            request.HorizonDays,
+            response.UserId,
+            response.Currency,
+            ToOutcome(response));
+
+        var outcome = MapOutcome(request.Currency, ToOutcome(response));
+
+        result.Method = response.Method;
+        result.Reliability = response.Reliability;
+        result.Warnings = response.Warnings;
+        result.Points = outcome.Points;
+        result.Target = outcome.Target;
+        result.LowestBalance = outcome.LowestBalance;
+        result.ProbabilityEverNegative = outcome.ProbabilityEverNegative;
+
+        return result;
+    }
+
+    /// <summary>
+    /// Gom số dư, khoản đã biết và lịch sử chi để gửi AIServer.
+    /// Request trả về null khi người dùng chưa có tài khoản.
+    /// </summary>
+    private async Task<(BalanceForecastDto Result, MlBalanceForecastRequestDto? Request)>
+        PrepareBalanceForecastAsync(
+            int userId,
+            string? requestedCurrency,
+            int horizonDays,
+            int historyDays,
+            DateOnly? targetDate,
+            CancellationToken cancellationToken)
+    {
         if (userId <= 0)
             throw new ArgumentOutOfRangeException(nameof(userId));
 
-        var currency = NormalizeCurrency(query.Currency);
+        var currency = NormalizeCurrency(requestedCurrency);
         var today = VietnamTime.Today;
         var fromDate = today.AddDays(1);
-        var toDate = today.AddDays(query.HorizonDays);
+        var toDate = today.AddDays(horizonDays);
 
-        if (query.TargetDate.HasValue &&
-            (query.TargetDate.Value < fromDate ||
-             query.TargetDate.Value > toDate))
+        if (targetDate.HasValue &&
+            (targetDate.Value < fromDate ||
+             targetDate.Value > toDate))
         {
             throw new ArgumentException(
                 "Ngày cần xem phải nằm trong khoảng dự báo.",
-                nameof(query));
+                "query");
         }
 
         var rateCache =
@@ -65,20 +116,19 @@ public sealed partial class ForecastAnalysisService
             GeneratedAt = DateTime.UtcNow,
             HasAccounts = hasAccounts,
             CurrentBalance = RoundMoney(currency, currentBalance),
-            HorizonDays = query.HorizonDays,
+            HorizonDays = horizonDays,
             Confidence = BalanceConfidence,
             ScheduledFlows = scheduledFlows
         };
 
-        // Chưa có tài khoản thì không biết số dư, dự báo không có ý nghĩa.
         if (!hasAccounts)
-            return result;
+            return (result, null);
 
         var trainingData =
             await _forecastDataService.BuildTrainingDatasetAsync(
                 userId,
                 currency,
-                query.HistoryDays,
+                historyDays,
                 false,
                 cancellationToken);
 
@@ -107,54 +157,62 @@ public sealed partial class ForecastAnalysisService
             });
         }
 
-        var response = await _mlForecastClient.BalanceForecastAsync(
-            new MlBalanceForecastRequestDto
-            {
-                UserId = userId,
-                Currency = currency,
-                AsOfDate = today,
-                CurrentBalance = currentBalance,
-                DailySpending = dailySpending,
-                ScheduledFlows = scheduledFlows
-                    .Select(x => new MlScheduledFlowDto
-                    {
-                        Date = x.Date,
-                        Amount = x.Amount,
-                        Kind = x.Kind,
-                        Label = x.Name
-                    })
-                    .ToList(),
-                HorizonDays = query.HorizonDays,
-                Confidence = BalanceConfidence,
-                TargetDate = query.TargetDate,
-                Survey = survey
-            },
-            cancellationToken);
-
-        ValidateBalanceResponse(
-            userId,
-            currency,
-            fromDate,
-            query.HorizonDays,
-            response);
-
-        result.Method = response.Method;
-        result.Reliability = response.Reliability;
-        result.Warnings = response.Warnings;
-        result.Points = response.Points
-            .OrderBy(x => x.Date)
-            .Select(x => MapBalancePoint(currency, x))
-            .ToList();
-        result.Target = MapBalancePoint(currency, response.Target);
-        result.LowestBalance = new BalanceRangeDto
+        var request = new MlBalanceForecastRequestDto
         {
-            Lower = RoundMoney(currency, response.LowestBalance.Lower),
-            Median = RoundMoney(currency, response.LowestBalance.Median),
-            Upper = RoundMoney(currency, response.LowestBalance.Upper)
+            UserId = userId,
+            Currency = currency,
+            AsOfDate = today,
+            CurrentBalance = currentBalance,
+            DailySpending = dailySpending,
+            ScheduledFlows = scheduledFlows
+                .Select(x => new MlScheduledFlowDto
+                {
+                    Date = x.Date,
+                    Amount = x.Amount,
+                    Kind = x.Kind,
+                    Label = x.Name
+                })
+                .ToList(),
+            HorizonDays = horizonDays,
+            Confidence = BalanceConfidence,
+            TargetDate = targetDate,
+            Survey = survey
         };
-        result.ProbabilityEverNegative = response.ProbabilityEverNegative;
 
-        return result;
+        return (result, request);
+    }
+
+    private static MlBalanceOutcomeDto ToOutcome(
+        MlBalanceForecastResponseDto response)
+    {
+        return new MlBalanceOutcomeDto
+        {
+            Points = response.Points,
+            Target = response.Target,
+            LowestBalance = response.LowestBalance,
+            ProbabilityEverNegative = response.ProbabilityEverNegative
+        };
+    }
+
+    private static BalanceOutcomeDto MapOutcome(
+        string currency,
+        MlBalanceOutcomeDto outcome)
+    {
+        return new BalanceOutcomeDto
+        {
+            Points = outcome.Points
+                .OrderBy(x => x.Date)
+                .Select(x => MapBalancePoint(currency, x))
+                .ToList(),
+            Target = MapBalancePoint(currency, outcome.Target),
+            LowestBalance = new BalanceRangeDto
+            {
+                Lower = RoundMoney(currency, outcome.LowestBalance.Lower),
+                Median = RoundMoney(currency, outcome.LowestBalance.Median),
+                Upper = RoundMoney(currency, outcome.LowestBalance.Upper)
+            },
+            ProbabilityEverNegative = outcome.ProbabilityEverNegative
+        };
     }
 
     private async Task<List<BalanceScheduledFlowDto>>
@@ -306,26 +364,28 @@ public sealed partial class ForecastAnalysisService
         string currency,
         DateOnly fromDate,
         int horizonDays,
-        MlBalanceForecastResponseDto response)
+        int responseUserId,
+        string responseCurrency,
+        MlBalanceOutcomeDto outcome)
     {
-        ArgumentNullException.ThrowIfNull(response);
+        ArgumentNullException.ThrowIfNull(outcome);
 
-        if (response.UserId != userId)
+        if (responseUserId != userId)
         {
             throw new InvalidOperationException(
                 "ML service trả kết quả cho sai người dùng.");
         }
 
-        if (NormalizeCurrency(response.Currency) != currency)
+        if (NormalizeCurrency(responseCurrency) != currency)
         {
             throw new InvalidOperationException(
                 "Đơn vị tiền tệ trong response ML không khớp request.");
         }
 
-        if (response.Points is null ||
-            response.Points.Count != horizonDays ||
-            response.Target is null ||
-            response.LowestBalance is null)
+        if (outcome.Points is null ||
+            outcome.Points.Count != horizonDays ||
+            outcome.Target is null ||
+            outcome.LowestBalance is null)
         {
             throw new InvalidOperationException(
                 $"ML service phải trả đúng {horizonDays} ngày dự báo số dư.");
@@ -335,15 +395,15 @@ public sealed partial class ForecastAnalysisService
             .Select(fromDate.AddDays)
             .ToHashSet();
 
-        if (!response.Points.All(x => expectedDates.Contains(x.Date)) ||
-            response.Points.Select(x => x.Date).Distinct().Count() !=
+        if (!outcome.Points.All(x => expectedDates.Contains(x.Date)) ||
+            outcome.Points.Select(x => x.Date).Distinct().Count() !=
             horizonDays)
         {
             throw new InvalidOperationException(
                 "ML service trả về ngày dự báo số dư không khớp request.");
         }
 
-        if (response.Points.Append(response.Target).Any(x =>
+        if (outcome.Points.Append(outcome.Target).Any(x =>
                 x.Lower > x.Median ||
                 x.Median > x.Upper ||
                 x.ProbabilityNegative < 0m ||

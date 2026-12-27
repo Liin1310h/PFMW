@@ -140,3 +140,38 @@ class BalanceForecastResponse(ApiModel):
     # Số dư thấp nhất trên cả kỳ dự báo, và xác suất có lúc bị âm
     lowest_balance: BalanceInterval
     probability_ever_negative: float = Field(ge=0, le=1)
+
+
+class BalanceOutcome(ApiModel):
+    """Kết quả dự báo số dư của một tình huống."""
+
+    points: list[BalanceForecastPoint]
+    target: BalanceTargetSummary
+    lowest_balance: BalanceInterval
+    probability_ever_negative: float = Field(ge=0, le=1)
+
+
+class BalanceScenarioRequest(BalanceForecastRequest):
+    """Như dự báo số dư, thêm các khoản của tình huống cần thử.
+
+    scenario_flows là các khoản sẽ phát sinh nếu người dùng quyết định,
+    ví dụ tiền trả trước và các kỳ trả góp (số âm).
+    """
+
+    scenario_flows: list[ScheduledFlow] = Field(min_length=1)
+
+
+class BalanceScenarioResponse(ApiModel):
+    user_id: int
+    currency: str
+    generated_at: datetime
+
+    method: BalanceForecastMethod
+    reliability: BalanceForecastReliability
+    warnings: list[str]
+    confidence: float
+
+    # Không có khoản dự định
+    baseline: BalanceOutcome
+    # Có khoản dự định
+    with_scenario: BalanceOutcome

@@ -13,4 +13,9 @@ public interface IForecastAnalysisService
         int userId,
         BalanceForecastQuery query,
         CancellationToken cancellationToken = default);
+
+    Task<PurchaseScenarioDto> GetPurchaseScenarioAsync(
+        int userId,
+        PurchaseScenarioRequest request,
+        CancellationToken cancellationToken = default);
 }

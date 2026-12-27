@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from app.evaluation.balance_backtest import coverage_on_synthetic_users
 from app.schemas.balance_forecast import (
     BalanceForecastMethod,
+    BalanceScenarioRequest,
     BalanceForecastReliability,
     BalanceForecastRequest,
     ScheduledFlow,
@@ -16,6 +17,7 @@ from app.schemas.forecast import ColdStartSurvey, DailySpendingPoint
 from app.services.balance_forecast import (
     build_daily_history,
     forecast_balance,
+    forecast_balance_scenario,
     simulate_variable_spending,
 )
 
@@ -219,3 +221,48 @@ def test_endpoint_returns_camel_case():
     assert body["target"]["date"] == str(AS_OF + timedelta(days=24))
     assert {"lower", "median", "upper", "probabilityNegative"} <= set(body["target"])
     assert len(body["points"]) == 30
+
+
+# ----- Thử tình huống -----
+
+
+def installment_flows(down: float, monthly: float, months: int = 3):
+    flows = [ScheduledFlow(date=AS_OF + timedelta(days=1), amount=-down, kind=ScheduledFlowKind.OTHER)]
+    flows += [
+        ScheduledFlow(date=AS_OF + timedelta(days=30 * (i + 1)), amount=-monthly, kind=ScheduledFlowKind.LOAN)
+        for i in range(months)
+    ]
+    return flows
+
+
+def scenario_request(flows, **overrides) -> BalanceScenarioRequest:
+    base = make_request(horizon_days=90, **overrides)
+    return BalanceScenarioRequest(**base.model_dump(), scenario_flows=flows)
+
+
+def test_scenario_baseline_matches_plain_forecast():
+    request = scenario_request(installment_flows(1_000_000, 1_250_000))
+    plain = forecast_balance(make_request(horizon_days=90))
+    scenario = forecast_balance_scenario(request)
+    assert scenario.baseline.target == plain.target
+    assert scenario.baseline.lowest_balance == plain.lowest_balance
+
+
+def test_installment_lowers_balance_by_exactly_what_is_paid():
+    request = scenario_request(installment_flows(1_000_000, 1_250_000))
+    result = forecast_balance_scenario(request)
+    paid_by_end = 1_000_000 + 3 * 1_250_000
+    # Cùng các đường mô phỏng nên mức giữa chênh đúng số tiền đã trả.
+    assert result.baseline.target.median - result.with_scenario.target.median == pytest.approx(paid_by_end, abs=1)
+    assert result.with_scenario.lowest_balance.median < result.baseline.lowest_balance.median
+
+
+def test_expensive_purchase_raises_chance_of_going_negative():
+    request = scenario_request(installment_flows(3_000_000, 2_000_000), current_balance=4_000_000)
+    result = forecast_balance_scenario(request)
+    assert result.with_scenario.probability_ever_negative > result.baseline.probability_ever_negative
+
+
+def test_scenario_needs_at_least_one_flow():
+    with pytest.raises(ValidationError):
+        scenario_request([])
