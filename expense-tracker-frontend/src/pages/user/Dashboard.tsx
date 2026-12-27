@@ -10,6 +10,7 @@ import {
 } from "chart.js";
 
 import SummaryStrip from "../../components/Base/SummaryStrip";
+import BalanceForecastCard from "../../components/Dashboard/BalanceForecastCard";
 import BalanceHistoryCard from "../../components/Dashboard/BalanceHistoryCard";
 import CategorySpendingCard from "../../components/Dashboard/CategorySpendingCard";
 import ForecastPanel from "../../components/Dashboard/ForecastPanel";
@@ -128,7 +129,11 @@ export default function Dashboard() {
   useEffect(() => void loadBalanceChart(), [loadBalanceChart]);
   useEffect(() => void loadCategoryChart(), [loadCategoryChart]);
 
+  // Tăng để thẻ dự báo số dư tự tải lại sau khi vừa ghi giao dịch.
+  const [balanceForecastKey, setBalanceForecastKey] = useState(0);
+
   const refreshAll = () => {
+    setBalanceForecastKey((key) => key + 1);
     void loadSummary();
     void loadForecast();
     void loadBalanceChart();
@@ -205,6 +210,12 @@ export default function Dashboard() {
                 forecast={forecast}
                 recommendations={recommendations}
                 currency={forecastCurrency}
+              />
+            </div>
+            <div className="min-w-0 order-6">
+              <BalanceForecastCard
+                currency={currency}
+                reloadKey={balanceForecastKey}
               />
             </div>
           </div>

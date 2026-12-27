@@ -178,3 +178,51 @@ export const getForecastOverview = async (
 
   return response.data;
 };
+
+export type BalanceForecastPoint = {
+  date: string;
+  lower: number;
+  median: number;
+  upper: number;
+  probabilityNegative: number;
+};
+
+export type BalanceScheduledFlow = {
+  date: string;
+  /** Số dương là tiền vào, số âm là tiền ra. */
+  amount: number;
+  kind: "income" | "recurring" | "loan" | string;
+  name: string;
+  /** true: khoản thu đoán từ lịch sử, người dùng chưa khai báo. */
+  isEstimated: boolean;
+};
+
+export type BalanceForecast = {
+  currency: string;
+  generatedAt: string;
+  /** false: chưa có tài khoản, các số bên dưới không có ý nghĩa. */
+  hasAccounts: boolean;
+  currentBalance: number;
+  horizonDays: number;
+  /** 0.8 là khoảng 80%. */
+  confidence: number;
+  method: string;
+  reliability: "low" | "medium" | "high" | string;
+  warnings: string[];
+  points: BalanceForecastPoint[];
+  target?: BalanceForecastPoint | null;
+  lowestBalance?: { lower: number; median: number; upper: number } | null;
+  probabilityEverNegative: number;
+  scheduledFlows: BalanceScheduledFlow[];
+};
+
+export const getBalanceForecast = async (
+  currency: string,
+  horizonDays = 30,
+): Promise<BalanceForecast> => {
+  const response = await API.get<BalanceForecast>("/forecast/balance", {
+    params: { currency, horizonDays },
+  });
+
+  return response.data;
+};

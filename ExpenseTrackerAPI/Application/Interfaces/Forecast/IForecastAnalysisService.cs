@@ -8,4 +8,9 @@ public interface IForecastAnalysisService
         int userId,
         ForecastAnalysisQuery query,
         CancellationToken cancellationToken = default);
+
+    Task<BalanceForecastDto> GetBalanceForecastAsync(
+        int userId,
+        BalanceForecastQuery query,
+        CancellationToken cancellationToken = default);
 }

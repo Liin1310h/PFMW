@@ -75,6 +75,64 @@ public sealed class FakeMlForecastClient(DateOnly start, decimal amountPerDay)
             TotalUpperAmount = total
         });
     }
+
+    /// <summary>Request dự báo số dư gần nhất, để test kiểm tra dữ liệu gửi đi.</summary>
+    public MlBalanceForecastRequestDto? LastBalanceRequest { get; private set; }
+
+    /// <summary>
+    /// Số dư mỗi ngày = số dư hiện tại + các khoản đã biết - amountPerDay mỗi ngày,
+    /// khoảng có độ rộng 0.
+    /// </summary>
+    public Task<MlBalanceForecastResponseDto> BalanceForecastAsync(
+        MlBalanceForecastRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        LastBalanceRequest = request;
+
+        var balance = request.CurrentBalance;
+        var points = new List<MlBalancePointDto>();
+
+        for (var i = 1; i <= request.HorizonDays; i++)
+        {
+            var date = request.AsOfDate.AddDays(i);
+            balance += request.ScheduledFlows
+                .Where(x => x.Date == date)
+                .Sum(x => x.Amount) - amountPerDay;
+
+            points.Add(new MlBalancePointDto
+            {
+                Date = date,
+                Lower = balance,
+                Median = balance,
+                Upper = balance,
+                ProbabilityNegative = balance < 0m ? 1m : 0m
+            });
+        }
+
+        var target = request.TargetDate is { } targetDate
+            ? points.Single(x => x.Date == targetDate)
+            : points[^1];
+        var lowest = points.Min(x => x.Median);
+
+        return Task.FromResult(new MlBalanceForecastResponseDto
+        {
+            UserId = request.UserId,
+            Currency = request.Currency,
+            GeneratedAt = DateTime.UtcNow,
+            Method = "weekly_bootstrap",
+            Reliability = "high",
+            Confidence = request.Confidence,
+            Points = points,
+            Target = target,
+            LowestBalance = new MlBalanceRangeDto
+            {
+                Lower = lowest,
+                Median = lowest,
+                Upper = lowest
+            },
+            ProbabilityEverNegative = lowest < 0m ? 1m : 0m
+        });
+    }
 }
 
 public sealed class NoPlannedExpenses : IPlannedExpenseProvider

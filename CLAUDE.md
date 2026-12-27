@@ -11,7 +11,7 @@
 | `AIServer/` | FastAPI, Prophet, pandas (Python 3.11) | 8000 |
 | Postgres 15 | service `db` trong docker-compose | 5432 |
 
-Frontend chỉ gọi API .NET. Chỉ API .NET gọi AIServer (`MlForecastClient` → `POST /api/ai/forecast-7days`). AIServer không truy cập DB: mọi dữ liệu nằm trong request. AIServer còn có `POST /api/ai/balance-forecast` (dự báo số dư theo khoảng 1–90 ngày, xem `AIServer/BALANCE_FORECAST.md`), API .NET chưa gọi endpoint này.
+Frontend chỉ gọi API .NET. Chỉ API .NET gọi AIServer (`MlForecastClient` → `POST /api/ai/forecast-7days`). AIServer không truy cập DB: mọi dữ liệu nằm trong request. API .NET gọi thêm `POST /api/ai/balance-forecast` cho `GET /api/forecast/balance` (dự báo số dư theo khoảng, xem `AIServer/BALANCE_FORECAST.md`).
 
 ## Lệnh
 

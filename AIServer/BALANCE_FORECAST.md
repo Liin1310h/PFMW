@@ -50,8 +50,19 @@ Mỗi ô có sai số khoảng ±3 điểm phần trăm. Hồ sơ: `steady` chi 
 - Khoảng rộng, khoảng 50–100% tổng chi cả kỳ. Phần hữu ích nhất là cận dưới và xác suất âm tiền, không phải con số giữa.
 - Đây là dữ liệu giả lập. Bảng chỉ cho biết thuật toán hợp lý, chưa nói gì về người dùng thật.
 
+## Trong app
+
+`GET /api/forecast/balance?currency=VND&horizonDays=30` của API .NET gom dữ liệu rồi gọi endpoint này:
+
+- Số dư hiện tại: tổng số dư các tài khoản chưa lưu trữ, đổi sang `currency`.
+- Tiền ra đã biết: khoản định kỳ và kỳ trả nợ, giống thẻ "Khoản sắp phải trả".
+- Tiền vào: khoản định kỳ hiện chỉ có khoản chi, nên API đoán khoản thu đều đặn từ lịch sử (`RegularIncomeEstimator`). Một danh mục thu được tính khi có thu trong ít nhất 2 của 3 tháng gần nhất, lấy số tiền tháng thấp nhất, vào ngày thường nhận. Các khoản này có `isEstimated = true` và được ghi rõ trên thẻ.
+- Chi biến động: cùng dữ liệu với dự báo 7 ngày, 182 ngày gần nhất.
+
+Dashboard có thẻ "Số dư 30 ngày tới": khoảng 80%, mức giữa, số dư thấp nhất trong kỳ và khả năng có lúc âm tiền.
+
 ## Chưa làm
 
-- API .NET chưa gọi endpoint này, FE chưa hiển thị. Cần lấy số dư hiện tại từ các tài khoản, khoản định kỳ và lịch trả nợ để tạo `scheduledFlows`.
-- Thu nhập không định kỳ (làm thêm, được cho tiền) không được tính, nên dự báo thiên về thận trọng.
+- Thu nhập không đều (làm thêm, được cho tiền) không được tính, nên dự báo thiên về thận trọng.
+- Khoản chi thuộc danh mục bắt buộc mà người dùng không khai báo là khoản định kỳ bị loại khỏi chi biến động và cũng không có trong `scheduledFlows`, nên số dư dự báo có thể cao hơn thực tế.
 - Tổng cận dưới và cận trên của dự báo 7 ngày hiện được tính bằng cách cộng cận từng ngày. Về lý thuyết cách cộng này làm khoảng cả tuần quá rộng, nhưng thử trên dữ liệu giả lập thì khoảng từng ngày của baseline lại quá hẹp, hai lỗi bù nhau và độ phủ cả tuần vẫn gần 80% với chi đều (62% với chi thất thường). Nếu chỉ sửa phép cộng thì độ phủ tụt còn khoảng 33%, nên PR này giữ nguyên. Cách sửa đúng là cho dự báo 7 ngày dùng chung bộ mô phỏng này.

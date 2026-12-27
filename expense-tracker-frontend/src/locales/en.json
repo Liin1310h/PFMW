@@ -210,6 +210,21 @@
     "forecastEmpty": "Not enough data to forecast yet. Record a few days of spending, or answer 3 short questions to get a forecast now.",
     "surveyLink": "Answer the survey for a closer forecast"
   },
+  "balanceForecast": {
+    "title": "Balance, next {days} days",
+    "range": "{percent}% chance of having {lower} to {upper} on {date}.",
+    "lowest": "Lowest in this period, middle estimate",
+    "chanceNegative": "Chance of going below zero",
+    "legendRange": "{percent}% range",
+    "legendMedian": "Middle estimate",
+    "needAccount": "Add an account to see your expected balance.",
+    "failed": "Could not load the balance forecast. Try again in a few minutes.",
+    "estimatedIncome": "Counted {name} of {amount} on {date}, estimated from past months.",
+    "noIncome": "No regular income found yet, so salary or allowance is not counted.",
+    "coldStart": "Only a few days of records so far, so the range is wide. Record all spending for a closer forecast.",
+    "shortHistory": "Your history is still short, so the range is wide.",
+    "missingRecords": "The forecast is only right if you record all your spending."
+  },
   "record": {
     "addSuccess": "Transaction saved successfully!",
     "addLoanSuccess": "Loan saved successfully!",
